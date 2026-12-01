@@ -83,24 +83,49 @@ function normaliseRecipes(input: unknown): unknown {
     if (typeof out.instructions === "string") {
       out.instructions = out.instructions
         .split(/(?<=[.!?])\s+/)
-        .filter((s: string) => s.trim().length > 0);
+        .map((s: string) => s.trim())
+        .filter((s: string) => s.length > 0);
+    } else if (Array.isArray(out.instructions)) {
+      out.instructions = out.instructions
+        .filter((s: unknown) => typeof s === "string" && s.trim().length > 0)
+        .map((s: string) => s.trim());
     }
 
     // ingredients arrays of strings → object form
     for (const key of ["available_ingredients", "missing_ingredients"]) {
       const val = out[key];
       if (Array.isArray(val)) {
-        out[key] = val.map((item) => {
-          if (typeof item === "string") {
-            // try "2 cups rice" → quantity + name
-            const m = item.match(/^([\d./\-\s]+(?: tbsp|tsp|cups?|pieces?|cloves?|g|kg|ml|l|bunch(es)?|packet|slices?|handful)?\s+)(.+)$/i);
-            if (m && m[1].trim().length > 0) {
-              return { name: m[2].trim(), quantity: m[1].trim() };
+        out[key] = val
+          .filter((item) => item !== null && item !== undefined)
+          .map((item) => {
+            if (typeof item === "string") {
+              const s = item.trim();
+              if (!s) return null;
+              // try "2 cups rice" → quantity + name
+              const m = s.match(/^([\d./\-\s]+(?:\s?tbsp|\s?tsp|\s?cups?|\s?pieces?|\s?cloves?|\s?g|\s?kg|\s?ml|\s?l|\s?bunch(es)?|\s?packet|\s?slices?|\s?handful)?)+\s+(.+)$/i);
+              if (m && m[1] && m[1].trim().length > 0 && m[2]) {
+                return { name: m[2].trim(), quantity: m[1].trim() };
+              }
+              return { name: s, quantity: "to taste" };
             }
-            return { name: item, quantity: "to taste" };
-          }
-          return item;
-        });
+            if (typeof item === "object") {
+              const objItem = item as Record<string, unknown>;
+              if (!objItem.name || typeof objItem.name !== "string") return null;
+              return {
+                name: objItem.name,
+                quantity:
+                  typeof objItem.quantity === "string" && objItem.quantity.trim()
+                    ? objItem.quantity
+                    : "to taste",
+                estimated_price_rm:
+                  typeof objItem.estimated_price_rm === "number"
+                    ? objItem.estimated_price_rm
+                    : null,
+              };
+            }
+            return null;
+          })
+          .filter((item) => item !== null);
       }
     }
 
