@@ -7,6 +7,14 @@ const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const VISION_MODEL = process.env.GEMINI_VISION_MODEL ?? "gemini-2.5-flash";
 const TEXT_MODEL = process.env.GEMINI_TEXT_MODEL ?? "gemini-2.5-flash";
 
+// Fallback chain: if a model is overloaded/unavailable, try the next.
+const FALLBACK_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
+  "gemini-3.7-flash",
+  "gemini-flash-latest",
+];
+
 export class GeminiError extends Error {
   constructor(
     message: string,
@@ -74,6 +82,42 @@ async function callGemini(
   model: string,
   body: GeminiRequestBody
 ): Promise<string> {
+  const models = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
+  let lastError: GeminiError | null = null;
+
+  for (const candidateModel of models) {
+    try {
+      return await callGeminiOnce(candidateModel, body);
+    } catch (err) {
+      if (err instanceof GeminiError && isTransient(err)) {
+        lastError = err;
+        continue; // try next fallback model
+      }
+      throw err; // non-transient errors are surfaced immediately
+    }
+  }
+  throw (
+    lastError ??
+    new GeminiError("The AI service is unavailable. Please try again.", 503)
+  );
+}
+
+function isTransient(err: GeminiError): boolean {
+  // 429/503 = rate limit or overload; 502/504 = gateway/timeout. Also treat
+  // "no longer available" model errors as transient so we fall through.
+  return (
+    err.status === 429 ||
+    err.status === 503 ||
+    err.status === 502 ||
+    err.status === 504 ||
+    /no longer available/i.test(err.message)
+  );
+}
+
+async function callGeminiOnce(
+  model: string,
+  body: GeminiRequestBody
+): Promise<string> {
   const key = getApiKey();
   let response: Response;
   try {
@@ -97,11 +141,10 @@ async function callGemini(
 
   if (!response.ok) {
     const message = data?.error?.message ?? `AI service error (HTTP ${response.status})`;
-    // Quota errors get a friendlier message
     if (response.status === 429) {
       throw new GeminiError("The AI service is busy right now (rate limit). Please wait a moment and try again.", 429);
     }
-    throw new GeminiError(message, response.status);
+    throw new GeminiError(`${message}`, response.status);
   }
 
   const text = data?.candidates?.[0]?.content?.parts
