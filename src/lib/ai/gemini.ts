@@ -41,7 +41,10 @@ interface GeminiPart {
 }
 
 interface GeminiRequestBody {
-  contents: GeminiPart[][];
+  contents: {
+    role: "user";
+    parts: GeminiPart[];
+  }[];
   generationConfig: {
     temperature?: number;
     responseMimeType?: string;
@@ -80,7 +83,7 @@ async function callGemini(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(120_000),
       }
     );
   } catch (err) {
@@ -127,7 +130,7 @@ export async function generateWithImages(options: {
   parts.push({ text: options.prompt });
 
   return callGemini(VISION_MODEL, {
-    contents: [parts],
+    contents: [{ role: "user", parts }],
     generationConfig: {
       temperature: options.temperature ?? 0.1,
       responseMimeType: "application/json",
@@ -149,7 +152,7 @@ export async function generateStructuredText(options: {
   temperature?: number;
 }): Promise<string> {
   return callGemini(TEXT_MODEL, {
-    contents: [[{ text: options.prompt }]],
+    contents: [{ role: "user", parts: [{ text: options.prompt }] }],
     generationConfig: {
       temperature: options.temperature ?? 0.4,
       responseMimeType: "application/json",

@@ -6,24 +6,43 @@ import { z } from "zod";
  */
 export const recipeSchema = z.object({
   recipe_name: z.string().min(1).max(120),
-  cuisine: z.string().min(1).max(60),
-  description: z.string().min(1).max(400),
+  cuisine: z.string().min(1).max(60).default("Malaysian"),
+  description: z.string().min(1).max(400).default("A homemade dish."),
   preparation_time_minutes: z.number().int().min(0).max(240),
   cooking_time_minutes: z.number().int().min(0).max(480),
-  difficulty: z.enum(["Easy", "Medium", "Hard"]),
+  difficulty: z
+    .string()
+    .transform((s) => {
+      const v = s.trim().toLowerCase();
+      if (v.startsWith("e")) return "Easy" as const;
+      if (v.startsWith("m")) return "Medium" as const;
+      if (v.startsWith("h")) return "Hard" as const;
+      return "Medium" as const;
+    }),
   servings: z.number().int().min(1).max(20),
   available_ingredients: z.array(
-    z.object({
-      name: z.string().min(1).max(80),
-      quantity: z.string().min(1).max(60),
-    })
+    z.union([
+      z.object({
+        name: z.string().min(1).max(80),
+        quantity: z.string().min(1).max(60),
+      }),
+      // Models sometimes emit plain strings; normalise them.
+      z.string().min(1).max(80).transform((name) => ({ name, quantity: "1" })),
+    ])
   ),
   missing_ingredients: z.array(
-    z.object({
-      name: z.string().min(1).max(80),
-      quantity: z.string().min(1).max(60),
-      estimated_price_rm: z.number().min(0).max(500).nullable(),
-    })
+    z.union([
+      z.object({
+        name: z.string().min(1).max(80),
+        quantity: z.string().min(1).max(60),
+        estimated_price_rm: z.number().min(0).max(500).nullable().default(null),
+      }),
+      z.string().min(1).max(80).transform((name) => ({
+        name,
+        quantity: "1",
+        estimated_price_rm: null,
+      })),
+    ])
   ),
   estimated_cost_rm: z.number().min(0).max(500),
   cost_is_estimated: z.boolean().default(true),

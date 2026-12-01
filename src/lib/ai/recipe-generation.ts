@@ -83,6 +83,11 @@ export async function generateRecipes(
     throw new GeminiError("The AI response could not be read. Please try again.", 502);
   }
 
+  // Models sometimes return a bare array instead of { recipes: [...] }.
+  if (Array.isArray(parsed)) {
+    parsed = { recipes: parsed };
+  }
+
   const result = recipeRecommendationResultSchema.safeParse(parsed);
   if (!result.success) {
     console.error("Recipe generation failed schema validation:", result.error.message);

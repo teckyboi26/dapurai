@@ -26,9 +26,37 @@ export async function recordUsageEvents(
   }
 
   const supabase = getSupabase();
+
+  // Ensure the kitchen session exists before referencing it (FK safety):
+  // if the client-supplied session id isn't in the DB, create it silently.
+  const sessionIds = [
+    ...new Set(events.map((e) => e.session_id).filter(Boolean)),
+  ] as string[];
+  const knownIds = new Set<string>();
+  for (const id of sessionIds) {
+    const { data } = await supabase
+      .from("kitchen_sessions")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (data) {
+      knownIds.add(data.id as string);
+    } else {
+      const { data: created } = await supabase
+        .from("kitchen_sessions")
+        .insert({ id, status: "active" })
+        .select("id")
+        .maybeSingle();
+      if (created) knownIds.add(created.id as string);
+    }
+  }
+
   const rows = events.map((e) => ({
     id: crypto.randomUUID(),
-    kitchen_session_id: e.session_id ?? null,
+    // Only attach the session id if it actually exists in the DB.
+    kitchen_session_id: e.session_id && knownIds.has(e.session_id)
+      ? e.session_id
+      : null,
     event_type: e.event_type,
     event_data: e.event_data ?? {},
     created_at: new Date().toISOString(),
