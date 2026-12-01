@@ -64,6 +64,64 @@ function buildUserPrompt(request: RecipeRequest): string {
 }
 
 /**
+ * Reshape loosely-structured model output into the schema shape:
+ * - missing fields get sensible defaults
+ * - string instructions become a single-step array
+ * - string ingredient entries become { name, quantity }
+ */
+function normaliseRecipes(input: unknown): unknown {
+  if (!input || typeof input !== "object") return input;
+  const obj = input as Record<string, unknown>;
+  if (!Array.isArray(obj.recipes)) return input;
+
+  obj.recipes = obj.recipes.map((r) => {
+    if (!r || typeof r !== "object") return r;
+    const recipe = r as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...recipe };
+
+    // instructions: allow single string → single-step array
+    if (typeof out.instructions === "string") {
+      out.instructions = out.instructions
+        .split(/(?<=[.!?])\s+/)
+        .filter((s: string) => s.trim().length > 0);
+    }
+
+    // ingredients arrays of strings → object form
+    for (const key of ["available_ingredients", "missing_ingredients"]) {
+      const val = out[key];
+      if (Array.isArray(val)) {
+        out[key] = val.map((item) => {
+          if (typeof item === "string") {
+            // try "2 cups rice" → quantity + name
+            const m = item.match(/^([\d./\-\s]+(?: tbsp|tsp|cups?|pieces?|cloves?|g|kg|ml|l|bunch(es)?|packet|slices?|handful)?\s+)(.+)$/i);
+            if (m && m[1].trim().length > 0) {
+              return { name: m[2].trim(), quantity: m[1].trim() };
+            }
+            return { name: item, quantity: "to taste" };
+          }
+          return item;
+        });
+      }
+    }
+
+    // Defaults for commonly-omitted fields.
+    if (out.cooking_time_minutes === undefined) out.cooking_time_minutes = 0;
+    if (out.preparation_time_minutes === undefined) out.preparation_time_minutes = 10;
+    if (out.servings === undefined) out.servings = 2;
+    if (out.estimated_cost_rm === undefined) out.estimated_cost_rm = 0;
+    if (out.ingredient_match_percentage === undefined) out.ingredient_match_percentage = 50;
+    if (out.tips === undefined) out.tips = [];
+    if (out.equipment === undefined) out.equipment = [];
+    if (out.missing_ingredients === undefined) out.missing_ingredients = [];
+    if (out.available_ingredients === undefined) out.available_ingredients = [];
+
+    return out;
+  });
+
+  return obj;
+}
+
+/**
  * Generate recipe recommendations from confirmed ingredients.
  * Returns Zod-validated structured data; throws GeminiError on failure.
  */
@@ -87,6 +145,10 @@ export async function generateRecipes(
   if (Array.isArray(parsed)) {
     parsed = { recipes: parsed };
   }
+
+  // Normalise loosely-shaped model output into the strict schema shape
+  // before validation — smaller models omit fields or use simpler types.
+  parsed = normaliseRecipes(parsed);
 
   const result = recipeRecommendationResultSchema.safeParse(parsed);
   if (!result.success) {
