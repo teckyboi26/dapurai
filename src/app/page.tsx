@@ -1,25 +1,29 @@
 import Link from "next/link";
-import { ArrowRight, Camera, Clock3, Refrigerator, Timer, UtensilsCrossed } from "lucide-react";
+import { Camera, Refrigerator, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { APP_TAGLINE } from "@/constants";
 
 export default function Home() {
   return (
-    <div className="flex flex-col gap-6">
-      {/* Hero / primary action */}
-      <section className="rounded-2xl bg-gradient-to-br from-primary via-primary to-primary/80 p-6 text-primary-foreground sm:p-8">
-        <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">
-          What&apos;s in your kitchen?
+    <div className="flex flex-col gap-10">
+      {/* Hero — editorial layout, no gradient slab */}
+      <section className="flex flex-col gap-6 pt-4">
+        <div className="flex items-center gap-2 text-sm font-medium text-primary">
+          <Sparkles className="size-4" />
+          AI kitchen assistant for Malaysian homes
+        </div>
+        <h1 className="max-w-xl text-4xl font-semibold leading-[1.1] tracking-tight text-balance sm:text-5xl">
+          What&apos;s cooking in&nbsp;your&nbsp;kitchen tonight?
         </h1>
-        <p className="mt-2 max-w-md text-sm opacity-90 sm:text-base">
-          {APP_TAGLINE} Snap your fridge or pantry — AI spots the ingredients
-          and suggests Malaysian dishes you can cook tonight.
+        <p className="max-w-md text-base leading-relaxed text-muted-foreground">
+          {APP_TAGLINE} Snap your fridge, cabinet or counter — AI spots the
+          ingredients and suggests Malaysian dishes you can cook right now.
         </p>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <Button
             size="lg"
-            className="h-12 bg-accent text-base font-semibold text-accent-foreground hover:bg-accent/90"
+            className="h-12 text-base font-semibold"
             render={<Link href="/kitchen/scanner" />}
           >
             <Camera className="size-5" data-icon="inline-start" />
@@ -28,8 +32,8 @@ export default function Home() {
           <Button
             size="lg"
             variant="outline"
-            className="h-12 border-primary-foreground/30 bg-transparent text-base text-primary-foreground hover:bg-primary-foreground/10"
-            render={<Link href="/kitchen" />}
+            className="h-12 text-base"
+            render={<Link href="/kitchen/ingredients" />}
           >
             <Refrigerator className="size-5" data-icon="inline-start" />
             Enter ingredients manually
@@ -37,72 +41,69 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Quick summary + shortcuts */}
+      {/* Value trio — quiet cards, strong hierarchy */}
       <section className="grid gap-4 sm:grid-cols-3">
-        <Card>
+        <Card size="sm">
           <CardHeader>
-            <CardDescription>My Kitchen</CardDescription>
-            <CardTitle>0 ingredients</CardTitle>
+            <CardDescription>What you have</CardDescription>
+            <CardTitle className="text-lg">Your kitchen, in photos</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Scan or add what you have — get meal ideas from it.
+            Multiple photos of the fridge, freezer, pantry or counter —
+            packaged food counts too. Labels are read.
           </CardContent>
         </Card>
-        <Card>
+        <Card size="sm">
           <CardHeader>
-            <CardDescription>Lazy Cooking</CardDescription>
-            <CardTitle>Too tired to cook?</CardTitle>
+            <CardDescription>What it costs</CardDescription>
+            <CardTitle className="text-lg">Cook what&apos;s already there</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Pick your energy level — from bare minimum one-pot meals to
-            adventurous dishes.
+            Recipe ideas ranked by ingredient match — the best ones need
+            nothing extra from the shop.
           </CardContent>
         </Card>
-        <Card>
+        <Card size="sm">
           <CardHeader>
-            <CardDescription>Expiring soon</CardDescription>
-            <CardTitle>Nothing tracked yet</CardTitle>
+            <CardDescription>What it takes</CardDescription>
+            <CardTitle className="text-lg">Honest time &amp; effort</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Add expiry dates and DapurAI will prioritise what needs using up.
+            Real prep and cooking times, difficulty, and an estimated cost
+            in RM for anything missing.
           </CardContent>
         </Card>
       </section>
 
-      {/* How it works */}
+      {/* How it works — numbered steps, no icon chips */}
       <section>
-        <h2 className="mb-3 text-lg font-semibold">How it works</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className="mb-4 text-lg font-semibold tracking-tight">How it works</h2>
+        <ol className="grid gap-4 sm:grid-cols-3">
           {[
             {
-              icon: Camera,
-              title: "1. Snap",
-              text: "Photograph your fridge, pantry or counter. AI identifies what's there.",
+              title: "Snap",
+              text: "Photograph your fridge, cabinet or counter. Multiple photos, remove or replace any of them freely.",
             },
             {
-              icon: UtensilsCrossed,
-              title: "2. Discover",
-              text: "Get recipe ideas ranked by what you already have, your budget and time.",
+              title: "Confirm",
+              text: "Review what the AI recognised — including items identified from product labels — and fix anything wrong.",
             },
             {
-              icon: Timer,
-              title: "3. Cook",
-              text: "Follow step-by-step cooking mode with a shopping list for what's missing.",
+              title: "Cook",
+              text: "Get Malaysian recipe ideas ranked by what you have, then follow step-by-step cooking mode.",
             },
-          ].map((step) => (
-            <Card key={step.title} size="sm">
-              <CardContent className="flex items-start gap-3 pt-2">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                  <step.icon className="size-4" />
-                </span>
-                <div>
-                  <p className="font-medium">{step.title}</p>
-                  <p className="text-sm text-muted-foreground">{step.text}</p>
-                </div>
-              </CardContent>
-            </Card>
+          ].map((step, i) => (
+            <li key={step.title} className="rounded-xl border bg-card p-5">
+              <p className="text-xs font-semibold tracking-widest text-primary">
+                STEP {i + 1}
+              </p>
+              <p className="mt-2 font-medium">{step.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {step.text}
+              </p>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
     </div>
   );

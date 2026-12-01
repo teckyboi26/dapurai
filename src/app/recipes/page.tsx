@@ -1,11 +1,11 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ChefHat,
   Clock3,
-  Loader2,
   RefreshCw,
   UtensilsCrossed,
   Wallet,
@@ -15,41 +15,35 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COST_DISCLAIMER } from "@/constants";
+import { track } from "@/lib/client/session";
 import type { Recipe } from "@/validations/recipe";
-
-type SortMode =
-  | "match"
-  | "fastest"
-  | "cheapest"
-  | "easiest";
-type CuisineFilter = "all" | "Malaysian" | "Asian" | "Vegetarian";
 
 const RECIPES_KEY = "dapurai:recipes";
 const SELECTED_KEY = "dapurai:selected-recipe";
 
+/** Read-once initial recipes from the session store. */
+function loadInitialRecipes(): { recipes: Recipe[]; summary: string } {
+  if (typeof window === "undefined") return { recipes: [], summary: "" };
+  try {
+    const raw = sessionStorage.getItem(RECIPES_KEY);
+    if (raw) {
+      const data = JSON.parse(raw) as { recipes: Recipe[]; summary?: string };
+      return { recipes: data.recipes ?? [], summary: data.summary ?? "" };
+    }
+  } catch {
+    // corrupt payload
+  }
+  return { recipes: [], summary: "" };
+}
+
 export default function RecipesPage() {
   const router = useRouter();
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [summary, setSummary] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(loadInitialRecipes);
+  const [recipes] = useState<Recipe[]>(initial.recipes);
+  const [summary] = useState(initial.summary);
   const [sort, setSort] = useState<string>("match");
   const [cuisine, setCuisine] = useState<string>("all");
 
-  useEffect(() => {
-    const raw = sessionStorage.getItem(RECIPES_KEY);
-    if (raw) {
-      try {
-        const data = JSON.parse(raw) as { recipes: Recipe[]; summary?: string };
-        setRecipes(data.recipes ?? []);
-        setSummary(data.summary ?? "");
-      } catch {
-        // corrupt payload
-      }
-    }
-    setLoading(false);
-  }, []);
-
-  const difficultyOrder = { Easy: 0, Medium: 1, Hard: 2 } as const;
 
   const visible = useMemo(() => {
     let list = [...recipes];
@@ -78,8 +72,9 @@ export default function RecipesPage() {
         list.sort((a, b) => a.estimated_cost_rm - b.estimated_cost_rm);
         break;
       case "easiest":
+        const order = { Easy: 0, Medium: 1, Hard: 2 } as const;
         list.sort(
-          (a, b) => difficultyOrder[a.difficulty] - difficultyOrder[b.difficulty]
+          (a, b) => order[a.difficulty] - order[b.difficulty]
         );
         break;
       default:
@@ -94,14 +89,6 @@ export default function RecipesPage() {
     router.push(`/recipes/${encodeURIComponent(recipe.recipe_name)}`);
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -111,13 +98,13 @@ export default function RecipesPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {recipes.length > 0
-              ? `${recipes.length} ideas matched to your kitchen${summary ? ` — ${summary}` : ""}`
+              ? `${recipes.length} ideas matched to your kitchen${summary ? ` â€” ${summary}` : ""}`
               : "Scan your kitchen to get meal ideas."}
           </p>
         </div>
         <Button
           variant="outline"
-          render={<a href="/kitchen/scanner" />}
+          render={<Link href="/kitchen/scanner" />}
         >
           <RefreshCw className="size-4" data-icon="inline-start" />
           New scan
@@ -158,12 +145,12 @@ export default function RecipesPage() {
               No recipes yet
             </CardTitle>
             <CardDescription>
-              Scan or add your ingredients first — DapurAI will suggest
+              Scan or add your ingredients first â€” DapurAI will suggest
               Malaysian dishes matched to what you have.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button render={<a href="/kitchen/scanner" />}>
+            <Button render={<Link href="/kitchen/scanner" />}>
               Scan My Kitchen
             </Button>
           </CardContent>
@@ -172,7 +159,11 @@ export default function RecipesPage() {
         <>
           <ul className="grid gap-4 sm:grid-cols-2">
             {visible.map((recipe, idx) => (
-              <li key={`${recipe.recipe_name}-${idx}`}>
+              <li
+                key={`${recipe.recipe_name}-${idx}`}
+                className="animate-rise"
+                style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
+              >
                 <button
                   type="button"
                   onClick={() => openRecipe(recipe)}
@@ -203,7 +194,7 @@ export default function RecipesPage() {
                         <span className="flex items-center gap-1">
                           <Wallet className="size-3.5" />
                           {recipe.missing_ingredients.length === 0
-                            ? "RM0 — you have everything"
+                            ? "RM0 â€” you have everything"
                             : `~RM${recipe.estimated_cost_rm.toFixed(2)} to buy`}
                         </span>
                         <span>{recipe.cuisine}</span>
@@ -224,26 +215,4 @@ export default function RecipesPage() {
       )}
     </div>
   );
-}
-
-async function track(eventType: string, data: Record<string, unknown>) {
-  const KEY = "dapurai:session-id";
-  let id = sessionStorage.getItem(KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(KEY, id);
-  }
-  try {
-    await fetch("/api/usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_type: eventType,
-        session_id: id,
-        event_data: data,
-      }),
-    });
-  } catch {
-    // ignored
-  }
 }

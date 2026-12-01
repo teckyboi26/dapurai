@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Plus, ShoppingCart, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { COST_DISCLAIMER } from "@/constants";
+import { track } from "@/lib/client/session";
 
 const SHOPPING_KEY = "dapurai:shopping-list";
 
@@ -19,18 +20,15 @@ interface ShoppingItem {
 }
 
 export default function ShoppingPage() {
-  const [items, setItems] = useState<ShoppingItem[]>([]);
-  const [newName, setNewName] = useState("");
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
+  const [items, setItems] = useState<ShoppingItem[]>(() => {
+    if (typeof window === "undefined") return [];
     try {
-      setItems(JSON.parse(localStorage.getItem(SHOPPING_KEY) ?? "[]") as ShoppingItem[]);
+      return JSON.parse(localStorage.getItem(SHOPPING_KEY) ?? "[]") as ShoppingItem[];
     } catch {
-      // corrupt storage
+      return [];
     }
-    setLoaded(true);
-  }, []);
+  });
+  const [newName, setNewName] = useState("");
 
   const persist = (next: ShoppingItem[]) => {
     setItems(next);
@@ -76,8 +74,6 @@ export default function ShoppingPage() {
     0
   );
   const hasPrices = remaining.some((i) => i.estimated_price_rm !== null);
-
-  if (!loaded) return null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -184,26 +180,4 @@ export default function ShoppingPage() {
       )}
     </div>
   );
-}
-
-async function track(eventType: string, data: Record<string, unknown>) {
-  const KEY = "dapurai:session-id";
-  let id = sessionStorage.getItem(KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(KEY, id);
-  }
-  try {
-    await fetch("/api/usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_type: eventType,
-        session_id: id,
-        event_data: data,
-      }),
-    });
-  } catch {
-    // ignored
-  }
 }

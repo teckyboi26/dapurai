@@ -1,5 +1,5 @@
 import { getSupabase, isSupabaseConfigured } from "./server";
-import { USAGE_EVENT_TYPES, type UsageEventType } from "@/constants";
+import { type UsageEventType } from "@/constants";
 
 /**
  * Data access layer. Every function degrades gracefully when Supabase

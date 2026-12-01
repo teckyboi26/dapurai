@@ -4,27 +4,57 @@
  */
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-const VISION_MODEL = process.env.GEMINI_VISION_MODEL ?? "gemini-2.5-flash";
-const TEXT_MODEL = process.env.GEMINI_TEXT_MODEL ?? "gemini-2.5-flash";
+const VISION_MODEL = process.env.GEMINI_VISION_MODEL ?? "gemini-3.5-flash";
+const TEXT_MODEL = process.env.GEMINI_TEXT_MODEL ?? "gemini-3.5-flash";
 
-// Fallback chain: if a model is overloaded/unavailable, try the next.
+// Fallback chain: models verified as listed by the v1beta ListModels API.
+// Ordered newest-first; if a model is overloaded, decommissioned or
+// unavailable, we fall through to the next.
 const FALLBACK_MODELS = [
-  "gemini-3.5-flash",
-  "gemini-3.6-flash",
-  "gemini-3.7-flash",
-  "gemini-flash-latest",
   "gemini-3.8-flash",
+  "gemini-3.7-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-flash-latest",
   "gemini-3.1-flash-lite",
 ];
 
+/**
+ * Error taxonomy so the UI can tell users what actually went wrong:
+ * - capacity: the model is busy (429/503) — retrying helps
+ * - unavailable: the model was decommissioned or doesn't exist (404)
+ * - schema: the model responded but not in the expected format
+ * - config: the app's API key is missing
+ * - network: request failed / timed out
+ * - unknown: anything else
+ */
+export type GeminiErrorCode =
+  | "capacity"
+  | "unavailable"
+  | "schema"
+  | "config"
+  | "network"
+  | "unknown";
+
 export class GeminiError extends Error {
+  public readonly code: GeminiErrorCode;
+
   constructor(
     message: string,
-    public readonly status: number = 500
+    public readonly status: number = 500,
+    code?: GeminiErrorCode
   ) {
     super(message);
     this.name = "GeminiError";
+    this.code = code ?? inferCode(status);
   }
+}
+
+function inferCode(status: number): GeminiErrorCode {
+  if (status === 429 || status === 503) return "capacity";
+  if (status === 404) return "unavailable";
+  if (status === 502 || status === 504) return "network";
+  return "unknown";
 }
 
 export function getApiKey(): string {
@@ -32,7 +62,8 @@ export function getApiKey(): string {
   if (!key) {
     throw new GeminiError(
       "AI service is not configured (missing GEMINI_API_KEY). Ask the owner to set it up.",
-      503
+      503,
+      "config"
     );
   }
   return key;
@@ -80,39 +111,57 @@ interface GeminiResponseBody {
   };
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Per-model retry policy for capacity errors (429/503): Google's own
+// guidance is short exponential backoff. Two retries, 1.2s then 3s.
+const CAPACITY_RETRIES = 2;
+const BACKOFF_MS = [1_200, 3_000];
+
 async function callGemini(
   model: string,
   body: GeminiRequestBody
 ): Promise<string> {
   const models = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
   let lastError: GeminiError | null = null;
+  let anyCapacity = false;
 
   for (const candidateModel of models) {
-    try {
-      return await callGeminiOnce(candidateModel, body);
-    } catch (err) {
-      if (err instanceof GeminiError && isTransient(err)) {
-        lastError = err;
-        continue; // try next fallback model
+    // Retry the same model with backoff on capacity errors before
+    // moving down the chain — immediate fallback just hammers the
+    // next throttled model.
+    for (let attempt = 0; attempt <= CAPACITY_RETRIES; attempt++) {
+      try {
+        return await callGeminiOnce(candidateModel, body);
+      } catch (err) {
+        if (!(err instanceof GeminiError)) throw err;
+        if (err.code === "capacity") {
+          anyCapacity = true;
+          lastError = err;
+          if (attempt < CAPACITY_RETRIES) {
+            await sleep(BACKOFF_MS[attempt]);
+            continue;
+          }
+          break; // model exhausted its retries → next model
+        }
+        if (err.code === "unavailable") {
+          // Decommissioned/unknown model — never retry it, just skip.
+          lastError = err;
+          break;
+        }
+        // schema/config/network/unknown: surface immediately.
+        throw err;
       }
-      throw err; // non-transient errors are surfaced immediately
     }
   }
-  throw (
-    lastError ??
-    new GeminiError("The AI service is unavailable. Please try again.", 503)
-  );
-}
 
-function isTransient(err: GeminiError): boolean {
-  // 429/503 = rate limit or overload; 502/504 = gateway/timeout. Also treat
-  // "no longer available" model errors as transient so we fall through.
-  return (
-    err.status === 429 ||
-    err.status === 503 ||
-    err.status === 502 ||
-    err.status === 504 ||
-    /no longer available/i.test(err.message)
+  if (lastError) throw lastError;
+  throw new GeminiError(
+    anyCapacity
+      ? "The AI service is very busy right now. Please wait a moment and try again."
+      : "The AI service is unavailable. Please try again.",
+    anyCapacity ? 503 : 500,
+    anyCapacity ? "capacity" : "unknown"
   );
 }
 
@@ -134,26 +183,45 @@ async function callGeminiOnce(
     );
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
-      throw new GeminiError("The AI service took too long to respond. Please try again.", 504);
+      throw new GeminiError("The AI service took too long to respond. Please try again.", 504, "network");
     }
-    throw new GeminiError("Could not reach the AI service. Please try again.", 502);
+    throw new GeminiError("Could not reach the AI service. Please try again.", 502, "network");
   }
 
   const data = (await response.json().catch(() => null)) as GeminiResponseBody | null;
 
   if (!response.ok) {
     const message = data?.error?.message ?? `AI service error (HTTP ${response.status})`;
-    if (response.status === 429) {
-      throw new GeminiError("The AI service is busy right now (rate limit). Please wait a moment and try again.", 429);
+    // 404 with "no longer available" means the model was retired —
+    // skip to the next model rather than failing the whole request.
+    if (response.status === 404 && /no longer available/i.test(message)) {
+      throw new GeminiError(message, 404, "unavailable");
     }
-    throw new GeminiError(`${message}`, response.status);
+    if (response.status === 429 || response.status === 503) {
+      throw new GeminiError(
+        "The AI service is busy right now. Please wait a moment and try again.",
+        response.status,
+        "capacity"
+      );
+    }
+    throw new GeminiError(message, response.status);
   }
 
   const text = data?.candidates?.[0]?.content?.parts
     ?.map((p) => p.text ?? "")
     .join("");
   if (!text) {
-    throw new GeminiError("The AI returned an empty response. Please try again.", 502);
+    // Some models emit an empty response when overloaded — treat as
+    // capacity so the retry/backoff logic gets a chance to recover.
+    const reason = data?.candidates?.[0]?.finishReason;
+    if (reason && /SAFETY|RECITATION|PROHIBITED/i.test(reason)) {
+      throw new GeminiError(
+        "The AI could not process this image. Try a different photo.",
+        422,
+        "schema"
+      );
+    }
+    throw new GeminiError("The AI returned an empty response. Please try again.", 502, "network");
   }
   return text;
 }

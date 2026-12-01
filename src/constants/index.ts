@@ -64,7 +64,9 @@ export const COST_DISCLAIMER =
 
 export const IMAGE_CONSTRAINTS = {
   maxFiles: 5,
-  maxSizeBytes: 8 * 1024 * 1024, // 8 MB per image
+  maxSizeBytes: 8 * 1024 * 1024, // 8 MB per image (pre-compression)
+  /** Client-side compression target: longest edge in pixels. */
+  maxEdgePx: 1600,
   acceptedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/heic"],
 } as const;
 

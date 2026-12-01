@@ -12,8 +12,9 @@ export const recipeSchema = z.object({
   cooking_time_minutes: z.number().int().min(0).max(480),
   difficulty: z
     .string()
+    .optional()
     .transform((s) => {
-      const v = s.trim().toLowerCase();
+      const v = (s ?? "").trim().toLowerCase();
       if (v.startsWith("e")) return "Easy" as const;
       if (v.startsWith("m")) return "Medium" as const;
       if (v.startsWith("h")) return "Hard" as const;

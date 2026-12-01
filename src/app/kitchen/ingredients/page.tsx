@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Check, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,8 +29,8 @@ import {
   INGREDIENT_CATEGORIES,
   STORAGE_LOCATIONS,
   type StorageLocation,
-  type IngredientCategory,
 } from "@/constants";
+import { track } from "@/lib/client/session";
 
 interface InventoryItem {
   id: string;
@@ -38,6 +39,9 @@ interface InventoryItem {
   quantity_estimate: string;
   confidence: number;
   notes: string;
+  identification_status?: string;
+  product_label?: string | null;
+  brand?: string | null;
   unit: string;
   storage_location: StorageLocation;
   expiry_date: string | null;
@@ -46,70 +50,73 @@ interface InventoryItem {
 const SCAN_KEY = "dapurai:scan-results";
 const INVENTORY_KEY = "dapurai:inventory";
 
+function loadInitialItems(): InventoryItem[] {
+  if (typeof window === 'undefined') return [];
+  const scanRaw = sessionStorage.getItem(SCAN_KEY);
+  const savedRaw = localStorage.getItem(INVENTORY_KEY);
+  let loadedItems: InventoryItem[] = [];
+
+  if (savedRaw) {
+    try {
+      loadedItems = (JSON.parse(savedRaw) as InventoryItem[]).map((i) => ({
+        ...i,
+        is_confirmed: false,
+      }));
+    } catch {
+      // corrupt storage — fall through
+    }
+  }
+
+  if (scanRaw) {
+    try {
+      const scan = JSON.parse(scanRaw) as {
+        ingredients: {
+          name: string;
+          category: string;
+          quantity_estimate: string;
+          confidence: number;
+          notes: string;
+          identification_status?: string;
+          product_label?: string | null;
+          brand?: string | null;
+        }[];
+      };
+      const scanItems: InventoryItem[] = scan.ingredients.map((ing) => ({
+        id: crypto.randomUUID(),
+        name: ing.name,
+        category: ing.category,
+        quantity_estimate: ing.quantity_estimate,
+        confidence: ing.confidence,
+        notes: ing.notes ?? '',
+        identification_status: ing.identification_status ?? 'identified',
+        product_label: ing.product_label ?? null,
+        brand: ing.brand ?? null,
+        unit: '',
+        storage_location: 'refrigerator' as StorageLocation,
+        expiry_date: null,
+      }));
+      // Merge: scan results replace saved items with the same name.
+      const byName = new Map(
+        loadedItems.map((i) => [i.name.toLowerCase(), i])
+      );
+      for (const item of scanItems) {
+        byName.set(item.name.toLowerCase(), item);
+      }
+      loadedItems = Array.from(byName.values());
+    } catch {
+      // ignore corrupt scan payload
+    }
+    sessionStorage.removeItem(SCAN_KEY);
+  }
+
+  return loadedItems;
+}
+
 export default function IngredientsPage() {
   const router = useRouter();
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [items, setItems] = useState<InventoryItem[]>(loadInitialItems);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Load scan results or saved inventory on mount.
-  useEffect(() => {
-    const scanRaw = sessionStorage.getItem(SCAN_KEY);
-    const savedRaw = localStorage.getItem(INVENTORY_KEY);
-    let loadedItems: InventoryItem[] = [];
-
-    if (savedRaw) {
-      try {
-        loadedItems = (JSON.parse(savedRaw) as InventoryItem[]).map((i) => ({
-          ...i,
-          is_confirmed: false,
-        }));
-      } catch {
-        // corrupt storage — fall through
-      }
-    }
-
-    if (scanRaw) {
-      try {
-        const scan = JSON.parse(scanRaw) as {
-          ingredients: {
-            name: string;
-            category: string;
-            quantity_estimate: string;
-            confidence: number;
-            notes: string;
-          }[];
-        };
-        const scanItems: InventoryItem[] = scan.ingredients.map((ing) => ({
-          id: crypto.randomUUID(),
-          name: ing.name,
-          category: ing.category,
-          quantity_estimate: ing.quantity_estimate,
-          confidence: ing.confidence,
-          notes: ing.notes ?? "",
-          unit: "",
-          storage_location: "refrigerator" as StorageLocation,
-          expiry_date: null,
-        }));
-        // Merge: scan results replace saved items with the same name.
-        const byName = new Map(
-          loadedItems.map((i) => [i.name.toLowerCase(), i])
-        );
-        for (const item of scanItems) {
-          byName.set(item.name.toLowerCase(), item);
-        }
-        loadedItems = Array.from(byName.values());
-      } catch {
-        // ignore corrupt scan payload
-      }
-      sessionStorage.removeItem(SCAN_KEY);
-    }
-
-    setItems(loadedItems);
-    setLoaded(true);
-  }, []);
 
   const persist = (next: InventoryItem[]) => {
     setItems(next);
@@ -154,14 +161,6 @@ export default function IngredientsPage() {
     }
   };
 
-  if (!loaded) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
@@ -186,7 +185,7 @@ export default function IngredientsPage() {
           </CardHeader>
           <CardContent>
             <Button
-              render={<a href="/kitchen/scanner" />}
+              render={<Link href="/kitchen/scanner" />}
               variant="outline"
             >
               Go to scanner
@@ -205,11 +204,15 @@ export default function IngredientsPage() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium capitalize">{item.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {item.category} · {item.quantity_estimate || "—"}
-                    {item.notes ? ` · ${item.notes}` : ""}
+                    {item.category} Â· {item.quantity_estimate || "â€”"}
+                    {item.brand ? ` Â· ${item.brand}` : ""}
+                    {item.notes ? ` Â· ${item.notes}` : ""}
                   </p>
                 </div>
-                {item.confidence < 0.5 && (
+                {item.identification_status === "possible" && (
+                  <Badge variant="outline">possible â€” confirm</Badge>
+                )}
+                {item.identification_status === "uncertain" && (
                   <Badge variant="outline">uncertain</Badge>
                 )}
                 <Button
@@ -239,7 +242,7 @@ export default function IngredientsPage() {
             {confirming ? (
               <>
                 <Loader2 className="size-5 animate-spin" data-icon="inline-start" />
-                Generating recipes…
+                Generating recipesâ€¦
               </>
             ) : (
               <>
@@ -381,29 +384,4 @@ function AddIngredientDialog({
   );
 }
 
-async function track(eventType: string, data: Record<string, unknown>) {
-  const sessionId = getSessionId();
-  try {
-    await fetch("/api/usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_type: eventType,
-        session_id: sessionId,
-        event_data: data,
-      }),
-    });
-  } catch {
-    // ignored
-  }
-}
-
-function getSessionId(): string {
-  const KEY = "dapurai:session-id";
-  let id = sessionStorage.getItem(KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(KEY, id);
-  }
-  return id;
-}
+// Session + tracking helpers live in @/lib/client/session.

@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Circle,
   Clock3,
   ChefHat,
   ListPlus,
   Play,
-  ShoppingCart,
   Timer,
   Wallet,
   Lightbulb,
@@ -22,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { COST_DISCLAIMER } from "@/constants";
+import { track } from "@/lib/client/session";
 import type { Recipe } from "@/validations/recipe";
 
 const SELECTED_KEY = "dapurai:selected-recipe";
@@ -35,37 +35,35 @@ interface ShoppingItem {
   is_purchased: boolean;
 }
 
+/** Read-once: recipe body from the session store, matched to the URL name. */
+function loadRecipeFromSession(): { name: string; recipe: Recipe | null } {
+  if (typeof window === "undefined") return { name: "", recipe: null };
+  const name = decodeURIComponent(
+    window.location.pathname.split("/").pop() ?? ""
+  );
+  try {
+    const raw = sessionStorage.getItem(SELECTED_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Recipe;
+      if (parsed.recipe_name === name) return { name, recipe: parsed };
+    }
+  } catch {
+    // corrupt
+  }
+  return { name, recipe: null };
+}
+
 export default function RecipeDetailPage({
-  params,
 }: {
   params: Promise<{ name: string }>;
 }) {
-  const [recipeName, setRecipeName] = useState<string | null>(null);
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [initial] = useState(loadRecipeFromSession);
+  const [recipeName] = useState(initial.name);
+  const [recipe] = useState<Recipe | null>(initial.recipe);
   const [cooking, setCooking] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
   const [addedToList, setAddedToList] = useState(false);
-
-  useEffect(() => {
-    // Read the recipe name from the URL (client-side; recipe body comes
-    // from sessionStorage, so no server data access is needed here).
-    const name = decodeURIComponent(
-      window.location.pathname.split("/").pop() ?? ""
-    );
-    setRecipeName(name);
-    const raw = sessionStorage.getItem(SELECTED_KEY);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as Recipe;
-        if (parsed.recipe_name === name) {
-          setRecipe(parsed);
-        }
-      } catch {
-        // corrupt
-      }
-    }
-  }, []);
 
   const allDone = useMemo(
     () =>
@@ -125,7 +123,7 @@ export default function RecipeDetailPage({
         <p className="text-sm text-muted-foreground">
           Recipe not found — it may have expired. Go back and pick one again.
         </p>
-        <Button variant="outline" render={<a href="/recipes" />}>
+        <Button variant="outline" render={<Link href="/recipes" />}>
           <ArrowLeft className="size-4" data-icon="inline-start" />
           Back to recipes
         </Button>
@@ -143,7 +141,7 @@ export default function RecipeDetailPage({
             variant="ghost"
             size="sm"
             className="mb-2 -ml-2 text-muted-foreground"
-            render={<a href="/recipes" />}
+            render={<Link href="/recipes" />}
           >
             <ArrowLeft className="size-4" data-icon="inline-start" />
             Back
@@ -393,26 +391,4 @@ export default function RecipeDetailPage({
       </div>
     </div>
   );
-}
-
-async function track(eventType: string, data: Record<string, unknown>) {
-  const KEY = "dapurai:session-id";
-  let id = sessionStorage.getItem(KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(KEY, id);
-  }
-  try {
-    await fetch("/api/usage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_type: eventType,
-        session_id: id,
-        event_data: data,
-      }),
-    });
-  } catch {
-    // ignored
-  }
 }

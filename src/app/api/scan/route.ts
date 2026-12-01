@@ -4,11 +4,15 @@ import { recogniseIngredients } from "@/lib/ai/ingredient-recognition";
 import { GeminiError, isConfigured } from "@/lib/ai/gemini";
 import { IMAGE_CONSTRAINTS } from "@/constants";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { recordUsageEvents } from "@/lib/supabase/store";
+import { recordUsageEvents, saveIngredients, saveKitchenSession } from "@/lib/supabase/store";
+import type { ImageScanResult } from "@/validations/ingredient";
 
 /**
  * POST /api/scan — recognise ingredients in uploaded kitchen photos.
- * Images arrive as base64, are sent to Gemini, and are never stored.
+ *
+ * Each image is analysed independently: a failed photo gets its own
+ * error report and never invalidates the successful ones. Images are
+ * sent to Gemini as base64 and never stored.
  */
 export async function POST(request: Request) {
   // Simple in-memory rate limit: 5 scan calls per minute per session.
@@ -44,62 +48,130 @@ export async function POST(request: Request) {
 
   const { images, storage_location } = parsed.data;
 
-  // Validate image sizes before calling the AI.
-  const oversized = images.some((b64) => b64.length * 0.75 > IMAGE_CONSTRAINTS.maxSizeBytes);
-  if (images.length > IMAGE_CONSTRAINTS.maxFiles || oversized) {
+  // Validate image sizes before calling the AI — base64 inflates bytes
+  // by ~4/3, so decode the real byte count from the string length.
+  const oversized = images.some(
+    (img) => img.base64.length * 0.75 > IMAGE_CONSTRAINTS.maxSizeBytes
+  );
+  if (oversized) {
     return NextResponse.json(
-      { error: "Too many or too large images. Maximum 5 photos, 8 MB each." },
-      { status: 400 }
+      { error: `One of your photos is too large. Maximum ${IMAGE_CONSTRAINTS.maxSizeBytes / (1024 * 1024)} MB per photo.` },
+      { status: 413 }
     );
   }
 
-  try {
-    // Record the scan event before the (potentially slow) AI call.
+  // Record the scan event before the (potentially slow) AI call.
+  await recordUsageEvents([
+    {
+      event_type: "scan_started",
+      session_id: parsed.data.session_id,
+      event_data: { images: images.length, storage_location },
+    },
+  ]).catch(() => undefined);
+
+  // --- Per-image analysis ------------------------------------------------
+  const results: ImageScanResult[] = [];
+  let hardFailure: GeminiError | null = null;
+
+  for (const img of images) {
+    try {
+      const result = await recogniseIngredients({
+        images: [{ mimeType: img.mime_type, base64: img.base64 }],
+      });
+      results.push({
+        image_id: img.id,
+        ok: true,
+        ingredients: result.ingredients,
+        image_notes: result.image_notes,
+        error_code: null,
+        error_message: null,
+      });
+    } catch (err) {
+      if (err instanceof GeminiError) {
+        // Capacity / config failures affect every image equally —
+        // fail fast with a clear message instead of hammering the API
+        // N times to produce N identical errors.
+        if (err.code === "capacity" || err.code === "config") {
+          hardFailure = err;
+          break;
+        }
+        results.push({
+          image_id: img.id,
+          ok: false,
+          ingredients: [],
+          error_code: "api_error",
+          error_message: err.message,
+          image_notes: "",
+        });
+      } else {
+        console.error("Unexpected scan error for image", img.id, err);
+        results.push({
+          image_id: img.id,
+          ok: false,
+          ingredients: [],
+          error_code: "api_error",
+          error_message: "This photo could not be analysed.",
+          image_notes: "",
+        });
+      }
+    }
+  }
+
+  if (hardFailure) {
+    return NextResponse.json(
+      { error: hardFailure.message },
+      { status: hardFailure.status }
+    );
+  }
+
+  // Merge successful detections (deduplicated by name) into one list.
+  const byName = new Map<string, (typeof results)[number]["ingredients"][number]>();
+  const imageNotes: string[] = [];
+  for (const r of results) {
+    if (!r.ok) continue;
+    for (const ing of r.ingredients) {
+      const key = ing.name.trim().toLowerCase();
+      const existing = byName.get(key);
+      // Keep the higher-confidence detection for duplicates.
+      if (!existing || ing.confidence > existing.confidence) {
+        byName.set(key, ing);
+      }
+    }
+    if (r.image_notes) imageNotes.push(r.image_notes);
+  }
+  const mergedIngredients = Array.from(byName.values());
+
+  // Persist detected ingredients (without images) for the audit trail.
+  const kitchenSessionId = await saveKitchenSession().catch(() => null);
+  if (kitchenSessionId && mergedIngredients.length > 0) {
+    await saveIngredients(kitchenSessionId, mergedIngredients.map((i) => ({
+      name: i.name,
+      category: i.category,
+      quantity: i.quantity_estimate,
+      storage_location,
+      confidence: i.confidence,
+      is_confirmed: false,
+    }))).catch(() => undefined);
+  }
+
+  if (mergedIngredients.length > 0 || results.some((r) => r.ok)) {
     await recordUsageEvents([
       {
-        event_type: "scan_started",
+        event_type: "ingredient_detection_completed",
         session_id: parsed.data.session_id,
-        event_data: { images: images.length, storage_location },
+        event_data: {
+          detected: mergedIngredients.length,
+          images_ok: results.filter((r) => r.ok).length,
+          images_failed: results.filter((r) => !r.ok).length,
+        },
       },
-    ]);
-
-    const result = await recogniseIngredients({
-      images: images.map((base64) => ({
-        mimeType: "image/jpeg", // camera photos; client converts when needed
-        base64,
-      })),
-    });
-
-    // Persist detected ingredients (without images) for the audit trail.
-    const { saveIngredients, saveKitchenSession } = await import(
-      "@/lib/supabase/store"
-    );
-    const sessionId = await saveKitchenSession().catch(() => null);
-    if (sessionId) {
-      await saveIngredients(sessionId, [
-        ...result.ingredients.map((i) => ({
-          name: i.name,
-          category: i.category,
-          quantity: i.quantity_estimate,
-          storage_location,
-          confidence: i.confidence,
-          is_confirmed: false,
-        })),
-      ]).catch(() => ({ stored: 0 }));
-    }
-
-    return NextResponse.json({
-      ...result,
-      storage_location,
-    });
-  } catch (err) {
-    if (err instanceof GeminiError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
-    console.error("Unexpected scan error:", err);
-    return NextResponse.json(
-      { error: "Something went wrong while scanning. Please try again." },
-      { status: 500 }
-    );
+    ]).catch(() => undefined);
   }
+
+  return NextResponse.json({
+    results,
+    ingredients: mergedIngredients,
+    image_notes: imageNotes.join(" "),
+    storage_location,
+  });
 }
