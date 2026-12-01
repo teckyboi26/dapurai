@@ -6,8 +6,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { recordUsageEvents, saveRecipes } from "@/lib/supabase/store";
 
 /**
- * POST /api/recipes — generate recipe recommendations from
- * confirmed ingredients plus budget / effort / time preferences.
+ * POST /api/recipes — generate cuisine-filtered recipe recommendations
+ * from confirmed ingredients plus budget / effort / time / style filters.
  */
 export async function POST(request: Request) {
   const rate = checkRateLimit("recipes", request);
@@ -47,7 +47,10 @@ export async function POST(request: Request) {
       {
         event_type: "recipe_generation_started",
         session_id: headerSession,
-        event_data: { ingredients: parsed.data.ingredients.length },
+        event_data: {
+          ingredients: parsed.data.ingredients.length,
+          cuisine: parsed.data.cuisine,
+        },
       },
     ]);
 
@@ -73,7 +76,10 @@ export async function POST(request: Request) {
       {
         event_type: "recipes_generated",
         session_id: headerSession,
-        event_data: { count: result.recipes.length },
+        event_data: {
+          count: result.recipes.length,
+          cuisine: parsed.data.cuisine,
+        },
       },
     ]);
 

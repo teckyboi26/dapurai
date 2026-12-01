@@ -21,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { COST_DISCLAIMER } from "@/constants";
+import { recipeImage } from "@/lib/cuisine-images";
 import { track } from "@/lib/client/session";
 import type { Recipe } from "@/validations/recipe";
 
@@ -135,33 +136,53 @@ export default function RecipeDetailPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mb-2 -ml-2 text-muted-foreground"
-            render={<Link href="/recipes" />}
-          >
-            <ArrowLeft className="size-4" data-icon="inline-start" />
-            Back
-          </Button>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {recipeName ?? recipe.recipe_name}
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            {recipe.description}
-          </p>
+      {/* Editorial hero photograph */}
+      <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-2xl">
+        <div className="relative aspect-[16/9] sm:aspect-[21/9]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={recipeImage(recipe.recipe_name, 1280, 720)}
+            alt={recipe.recipe_name}
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/10" />
+          <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="xs"
+                className="mb-2 backdrop-blur-sm"
+                render={<Link href="/recipes" />}
+              >
+                <ArrowLeft className="size-3.5" data-icon="inline-start" />
+                Back
+              </Button>
+            </div>
+            <Badge variant="secondary" className="backdrop-blur-sm">
+              {recipe.cuisine}
+              {recipe.cuisine_style ? ` · ${recipe.cuisine_style}` : ""}
+            </Badge>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              {recipeName ?? recipe.recipe_name}
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm text-white/85 sm:text-base">
+              {recipe.description}
+            </p>
+          </div>
         </div>
+      </div>
+
+      {/* Quick facts */}
+      <div className="flex flex-wrap items-center gap-2">
         <Badge
           variant={recipe.ingredient_match_percentage >= 80 ? "default" : "secondary"}
-          className="shrink-0"
         >
           {recipe.ingredient_match_percentage}% match
         </Badge>
+        <Badge variant="outline">{recipe.servings} servings</Badge>
       </div>
 
-      {/* Meta row */}
+      {/* Timing / cost cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { icon: Clock3, label: "Prep", value: `${recipe.preparation_time_minutes} min` },

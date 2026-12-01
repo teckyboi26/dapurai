@@ -112,6 +112,16 @@ function loadInitialItems(): InventoryItem[] {
   return loadedItems;
 }
 
+/** Group items by category, preserving first-appearance order. */
+function groupByCategory(items: InventoryItem[]): Record<string, InventoryItem[]> {
+  const groups: Record<string, InventoryItem[]> = {};
+  for (const item of items) {
+    const key = item.category || "Other";
+    (groups[key] ??= []).push(item);
+  }
+  return groups;
+}
+
 export default function IngredientsPage() {
   const router = useRouter();
   const [items, setItems] = useState<InventoryItem[]>(loadInitialItems);
@@ -194,38 +204,43 @@ export default function IngredientsPage() {
         </Card>
       ) : (
         <>
-          <ul className="flex flex-col gap-2">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 rounded-lg border p-3"
-              >
-                <Check className="size-4 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium capitalize">{item.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {item.category} Â· {item.quantity_estimate || "â€”"}
-                    {item.brand ? ` Â· ${item.brand}` : ""}
-                    {item.notes ? ` Â· ${item.notes}` : ""}
-                  </p>
-                </div>
-                {item.identification_status === "possible" && (
-                  <Badge variant="outline">possible â€” confirm</Badge>
-                )}
-                {item.identification_status === "uncertain" && (
-                  <Badge variant="outline">uncertain</Badge>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => removeItem(item.id)}
-                  aria-label={`Remove ${item.name}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          {/* Organised by category — a beautifully sorted digital kitchen. */}
+          {Object.entries(groupByCategory(items)).map(([category, catItems]) => (
+            <section key={category} className="animate-rise">
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {category} <span className="font-normal">({catItems.length})</span>
+              </h2>
+              <ul className="flex flex-col divide-y rounded-xl border bg-card">
+                {catItems.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                    <Check className="size-4 shrink-0 text-primary" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium capitalize">{item.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {item.quantity_estimate || "—"}
+                        {item.brand ? ` · ${item.brand}` : ""}
+                        {item.notes ? ` · ${item.notes}` : ""}
+                      </p>
+                    </div>
+                    {item.identification_status === "possible" && (
+                      <Badge variant="outline">possible — confirm</Badge>
+                    )}
+                    {item.identification_status === "uncertain" && (
+                      <Badge variant="outline">uncertain</Badge>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => removeItem(item.id)}
+                      aria-label={`Remove ${item.name}`}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
 
           {error && (
             <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">

@@ -4,17 +4,46 @@ import {
   type RecipeRequest,
   type RecipeRecommendationResult,
 } from "@/validations/recipe";
-import { EFFORT_LEVELS } from "@/constants";
+import { cuisineOption, EFFORT_LEVELS, COOKING_STYLES } from "@/constants";
 
-const SYSTEM_INSTRUCTION = `You are DapurAI, a Malaysian home-cooking expert.
+// ---------------------------------------------------------------------------
+// System instruction — extended for cuisine intelligence.
+// ---------------------------------------------------------------------------
+const CUISINE_GUIDANCE = `
+CUISINE FIDELITY — the most important rule:
+Genuinely reflect the selected cuisine's cooking traditions, techniques and
+flavour profiles. Do NOT rename a generic dish to make it sound like another
+cuisine. If a recipe is merely inspired by the cuisine rather than being an
+authentic preparation, say so in cuisine_style (e.g. "Chinese-inspired").
+Reference cuisines by their own vocabulary: Chinese (stir-fry/wok/steam),
+Malay (sambal/rempah/masak/kampung), Indian (masala/tadka/curry/dhal),
+Iban/Dayak (pansoh/umai-influenced/local jungle produce), Western (roast/
+grill/sandwich/soup), Italian (soffritto/al dente/risotto).
+
+IBAN CUISINE — special care:
+- Authentic traditional Iban dishes where the ingredients genuinely fit
+  (e.g. pansoh-style cooking in bamboo, dishes using tapioca leaves, bamboo
+  shoots, local vegetables, river fish).
+- If an authentic version is not feasible with the available ingredients,
+  produce a clearly-labelled modern Iban-inspired adaptation.
+- Never fabricate "traditional" status for an adaptation.
+
+UNIVERSAL INGREDIENTS:
+Ingredients are not cuisine-bound. Eggs, rice, garlic, onion, soy sauce,
+spinach etc. can become Chinese, Malay, Indian, Iban, Western or Italian
+dishes through technique and seasoning. Work with whatever the user has.`;
+
+const SYSTEM_INSTRUCTION = `You are DapurAI, a Malaysian home-cooking expert with deep knowledge of Chinese, Malay, Indian, Iban/Dayak, Western and Italian culinary traditions.
 You recommend realistic home recipes based on ingredients the user already has.
+
+${CUISINE_GUIDANCE}
 
 RULES — follow exactly:
 1. Recommend exactly 5 recipes (unless the schema says otherwise).
 2. STRONGLY prioritise recipes that use the user's available ingredients. The best recipe uses ONLY what they have.
 3. For each recipe, list available_ingredients (from the user's list, with sensible quantities for the servings) and missing_ingredients (what they'd need to buy).
 4. ingredient_match_percentage: the percentage of the recipe's ingredients the user already has. Be honest, do not inflate.
-5. Recipe names use real Malaysian / Asian home dishes when ingredients fit: nasi goreng variations, mee goreng, telur dadar, sambal dishes, ayam goreng berempah, sayur goreng, sup, kuih-style quick bites, Western simple dishes if ingredients clearly fit.
+5. Recipe names use real dishes from the selected cuisine when ingredients fit — e.g. nasi goreng kampung, sambal telur, sayur lemak, tomato egg stir-fry, egg drop soup, vegetable curry, dhal, egg masala, aglio e olio, frittata, pansoh-inspired dishes. Do not invent fake-sounding "fusion" names unless the user asked for random/surprise variety.
 6. estimated_cost_rm is the estimated cost of MISSING ingredients only (the extra shopping), in Malaysian Ringgit, based on typical Malaysian grocery prices. It is an estimate — set cost_is_estimated to true and cost_note to explain it is approximate. If there are no missing ingredients, estimated_cost_rm is 0.
 7. Instructions: 4–12 clear steps, logically ordered, each one actionable sentence. Metric measurements. Assume a basic Malaysian home kitchen.
 8. equipment: only common items (wok, pot, pan, rice cooker, spatula, knife, cutting board...).
@@ -24,7 +53,30 @@ RULES — follow exactly:
 12. If budget_rm is given, prefer recipes whose missing-ingredient cost stays within it, and say in the summary if none fit.
 13. If effort level is "bare-minimum": simple one-pot / few-step recipes under 20 minutes total. "easy": 3–5 main steps. "adventurous": can be elaborate.
 14. If max_total_time_minutes is given, total (prep + cooking) time must not exceed it.
-15. Respond ONLY with valid JSON matching the requested schema. No markdown.`;
+15. cuisine must be the display name of the selected cuisine (e.g. "Chinese", "Malay", "Indian", "Iban", "Western", "Italian"). For mixed selections, each recipe carries its own cuisine.
+16. cuisine_style: "Traditional" when the preparation is genuinely traditional; "Traditional-inspired" when adapted; "Modern adaptation" for contemporary takes. Be honest.
+17. Respect any cooking_style constraints (one-pot, minimal washing, no oven, no-fry, quick, vegetarian, high-protein) and max_missing_ingredients limits.
+18. Respond ONLY with valid JSON matching the agreed schema. No markdown.`;
+
+function buildCuisineLine(cuisine: string): string {
+  const option = cuisineOption(cuisine);
+  switch (cuisine) {
+    case "random":
+      return "Generate a VARIED selection of recipes across DIFFERENT supported cuisines (Chinese, Malay, Indian, Iban, Western, Italian) — each recipe should come from a different tradition, using the user's ingredients in that tradition's style. Every recipe's cuisine field should be different from the others.";
+    case "surprise":
+      return (
+        "SURPRISE MODE — strict rules:\n" +
+        "1. First, YOU independently choose exactly ONE cuisine that suits the user's available ingredients. Choose something interesting or unexpected — a specific regional Malaysian tradition (e.g. Peranakan/Nyonya, Kelantanese, Melaka Portugis), a specific international tradition (e.g. Thai, Korean, Japanese, Mexican, Middle-Eastern, Peranakan-Chinese), or any culinary tradition you find compelling for these ingredients.\n" +
+        "2. ALL 5 recipes must be from that ONE chosen cuisine. Every recipe's cuisine field must contain the SAME cuisine name. Do NOT mix cuisines.\n" +
+        "3. Name the chosen cuisine explicitly at the START of the summary, e.g. 'Chosen cuisine: Nyonya. ...'\n" +
+        "4. This is a single-cuisine deep dive, not a variety selection — the opposite of random mode."
+      );
+    case "all":
+      return "No cuisine constraint — recommend the best recipes for these ingredients across any tradition, with Malaysian and Asian home dishes favoured when nothing else is specified.";
+    default:
+      return `Recommend 5 recipes in ${option?.promptHint ?? cuisine} cuisine. Every recipe must genuinely reflect this cuisine's techniques and flavours, and every recipe's cuisine field must be "${option?.label ?? cuisine}".`;
+  }
+}
 
 function buildUserPrompt(request: RecipeRequest): string {
   const ingredientsList = request.ingredients
@@ -34,9 +86,16 @@ function buildUserPrompt(request: RecipeRequest): string {
   const effort =
     EFFORT_LEVELS.find((e) => e.id === request.effort)?.label ?? null;
 
+  const styles = request.cooking_styles
+    .map((id) => COOKING_STYLES.find((s) => s.id === id)?.label ?? id)
+    .filter(Boolean);
+  const styleList = styles.length > 0 ? styles.join("; ") : null;
+
   const lines: string[] = [
     "My available ingredients:",
     ingredientsList || "(none)",
+    "",
+    buildCuisineLine(request.cuisine),
   ];
 
   if (request.expiring_soon.length > 0) {
@@ -55,6 +114,14 @@ function buildUserPrompt(request: RecipeRequest): string {
   }
   if (request.equipment.length > 0) {
     lines.push(`\nMy cooking equipment: ${request.equipment.join(", ")}`);
+  }
+  if (styleList) {
+    lines.push(`\nCooking style constraints: ${styleList}`);
+  }
+  if (request.max_missing_ingredients !== null) {
+    lines.push(
+      `\nEach recipe may have at most ${request.max_missing_ingredients} missing ingredient${request.max_missing_ingredients === 1 ? "" : "s"}${request.max_missing_ingredients === 0 ? " — use only what I have" : ""}.`
+    );
   }
   lines.push(`\nServings needed: ${request.servings}`);
   lines.push(
@@ -139,6 +206,8 @@ function normaliseRecipes(input: unknown): unknown {
     if (out.equipment === undefined) out.equipment = [];
     if (out.missing_ingredients === undefined) out.missing_ingredients = [];
     if (out.available_ingredients === undefined) out.available_ingredients = [];
+    if (out.cuisine_style === undefined) out.cuisine_style = "";
+    if (out.difficulty === undefined) out.difficulty = "Easy";
 
     return out;
   });
@@ -156,14 +225,14 @@ export async function generateRecipes(
   const raw = await generateStructuredText({
     prompt: buildUserPrompt(request),
     systemInstruction: SYSTEM_INSTRUCTION,
-    temperature: 0.5,
+    temperature: request.cuisine === "surprise" ? 0.7 : 0.4,
   });
 
   let parsed: unknown;
   try {
     parsed = parseJsonResponse(raw);
   } catch {
-    throw new GeminiError("The AI response could not be read. Please try again.", 502);
+    throw new GeminiError("The AI response could not be read. Please try again.", 502, "schema");
   }
 
   // Models sometimes return a bare array instead of { recipes: [...] }.
@@ -180,7 +249,8 @@ export async function generateRecipes(
     console.error("Recipe generation failed schema validation:", result.error.message);
     throw new GeminiError(
       "The AI returned recipes in an unexpected format. Please try again.",
-      502
+      502,
+      "schema"
     );
   }
   return result.data;

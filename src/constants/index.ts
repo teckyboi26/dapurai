@@ -19,20 +19,137 @@ export const INGREDIENT_CATEGORIES = [
   "Dairy",
   "Condiment & Sauce",
   "Spice & Herb",
+  "Packaged Food",
   "Other",
 ] as const;
 export type IngredientCategory = (typeof INGREDIENT_CATEGORIES)[number];
 
-export const DIFFICULTY_LEVELS = ["Easy", "Medium", "Hard"] as const;
+export const DIFFICULTY_LEVELS = ["Beginner", "Easy", "Intermediate", "Advanced"] as const;
 export type Difficulty = (typeof DIFFICULTY_LEVELS)[number];
 
-export const CUISINES = [
+// ---------------------------------------------------------------------------
+// CUISINE SYSTEM — the single source of truth shared by frontend and backend.
+// "random" mixes recipes across supported cuisines; "surprise" asks the AI to
+// pick an interesting cuisine itself; "all" leaves cuisine unrestricted.
+// ---------------------------------------------------------------------------
+export const CUISINE_OPTIONS = [
+  {
+    id: "chinese",
+    label: "Chinese",
+    description: "Stir-fries, noodles, soups and traditional Chinese dishes.",
+    promptHint: "Chinese (Chinese-Malaysian home cooking counts)",
+    imageId: "chinese",
+  },
+  {
+    id: "malay",
+    label: "Malay",
+    description: "Traditional Malay dishes, rice meals, sambal and local favourites.",
+    promptHint: "Malay (traditional Malaysian Malay home cooking)",
+    imageId: "malay",
+  },
+  {
+    id: "indian",
+    label: "Indian",
+    description: "Indian curries, dhal, rice dishes, roti-based meals and vegetarian options.",
+    promptHint: "Indian (Indian-Malaysian home cooking counts)",
+    imageId: "indian",
+  },
+  {
+    id: "iban",
+    label: "Iban",
+    description: "Iban-inspired and Dayak cuisine, using regional ingredients and culturally appropriate recipes.",
+    promptHint:
+      "Iban/Dayak (authentic traditional Iban dishes where ingredients fit; label modern adaptations clearly)",
+    imageId: "iban",
+  },
+  {
+    id: "western",
+    label: "Western",
+    description: "Pasta alternatives, sandwiches, roasts, soups, salads and other Western-style dishes.",
+    promptHint: "Western (home-style Western cooking)",
+    imageId: "western",
+  },
+  {
+    id: "italian",
+    label: "Italian",
+    description: "Pasta, risotto, pizza-inspired dishes and Italian cooking.",
+    promptHint: "Italian (recognisable Italian preparations)",
+    imageId: "italian",
+  },
+  {
+    id: "random",
+    label: "Random",
+    description: "Explore a mixture of different cuisines.",
+    promptHint: null, // handled specially: mix across cuisines
+    imageId: "random",
+  },
+  {
+    id: "surprise",
+    label: "Surprise Me",
+    description: "Let AI decide what you should cook.",
+    promptHint: null, // handled specially: AI picks the cuisine
+    imageId: "surprise",
+  },
+  {
+    id: "all",
+    label: "All Cuisines",
+    description: "Discover recipes from every supported category.",
+    promptHint: null, // no cuisine constraint
+    imageId: "all",
+  },
+] as const;
+
+export type CuisineOptionId = (typeof CUISINE_OPTIONS)[number]["id"];
+
+export const CUISINE_IDS = CUISINE_OPTIONS.map((c) => c.id) as readonly CuisineOptionId[];
+
+export function isCuisineId(value: string): value is CuisineOptionId {
+  return (CUISINE_IDS as readonly string[]).includes(value);
+}
+
+export function cuisineOption(id: string): (typeof CUISINE_OPTIONS)[number] | undefined {
+  return CUISINE_OPTIONS.find((c) => c.id === id);
+}
+
+// The structured enum sent to the AI / stored in the recipe schema. The AI
+// returns a display cuisine string; the selector id drives generation.
+export const AI_CUISINES = [
+  "Chinese",
+  "Malay",
+  "Indian",
+  "Iban",
+  "Western",
+  "Italian",
   "Malaysian",
   "Asian",
-  "Western",
   "Fusion",
   "Other",
 ] as const;
+
+// ---------------------------------------------------------------------------
+// RECIPE FILTERS
+// ---------------------------------------------------------------------------
+export const TIME_OPTIONS = [10, 15, 30, 45, 60] as const; // minutes
+
+export const BUDGET_OPTIONS = [5, 10, 15, 20] as const; // RM
+
+export const MATCH_FILTERS = [
+  { id: "all", label: "Show all suitable", maxMissing: 99 },
+  { id: "only-available", label: "Use only available ingredients", maxMissing: 0 },
+  { id: "allow-1-2", label: "Allow 1–2 missing", maxMissing: 2 },
+] as const;
+export type MatchFilterId = (typeof MATCH_FILTERS)[number]["id"];
+
+export const COOKING_STYLES = [
+  { id: "one-pot", label: "One-pot meals" },
+  { id: "minimal-washing", label: "Minimal washing" },
+  { id: "no-oven", label: "No oven required" },
+  { id: "no-fry", label: "No-fry meals" },
+  { id: "quick", label: "Quick meals" },
+  { id: "vegetarian", label: "Vegetarian" },
+  { id: "high-protein", label: "High-protein" },
+] as const;
+export type CookingStyleId = (typeof COOKING_STYLES)[number]["id"];
 
 // Lazy Cooking Mode effort levels (Feature G)
 export const EFFORT_LEVELS = [
@@ -53,10 +170,6 @@ export const EFFORT_LEVELS = [
   },
 ] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number]["id"];
-
-export const TIME_OPTIONS = [10, 15, 30, 45, 60] as const; // minutes
-
-export const BUDGET_OPTIONS = [5, 10, 15, 20] as const; // RM
 
 // Meal cost is an estimate without a live price source — always label it.
 export const COST_DISCLAIMER =

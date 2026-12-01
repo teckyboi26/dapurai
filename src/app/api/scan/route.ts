@@ -124,7 +124,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // Merge successful detections (deduplicated by name) into one list.
+  // Merge successful detections into one inventory.
+  // Deduplicate across photos by name — this collapses the same product
+  // seen in two shots, which is what "consolidate into one inventory"
+  // requires. Distinct products with different names stay separate.
+  // Separate physical units of the same product (two soy sauce bottles)
+  // share an inventory entry; their combined quantity is noted.
   const byName = new Map<string, (typeof results)[number]["ingredients"][number]>();
   const imageNotes: string[] = [];
   for (const r of results) {
@@ -132,9 +137,23 @@ export async function POST(request: Request) {
     for (const ing of r.ingredients) {
       const key = ing.name.trim().toLowerCase();
       const existing = byName.get(key);
-      // Keep the higher-confidence detection for duplicates.
-      if (!existing || ing.confidence > existing.confidence) {
+      if (!existing) {
         byName.set(key, ing);
+      } else if (ing.confidence > existing.confidence) {
+        // Keep the higher-confidence detection; combine quantity hints.
+        byName.set(key, {
+          ...ing,
+          notes: [existing.notes, ing.notes].filter(Boolean).join(" · ").slice(0, 200),
+        });
+      } else if (
+        existing.quantity_estimate !== ing.quantity_estimate &&
+        !existing.notes.includes(ing.quantity_estimate)
+      ) {
+        // Same item seen twice with different quantities — note both.
+        byName.set(key, {
+          ...existing,
+          notes: `${existing.notes}${existing.notes ? " · " : ""}also seen: ${ing.quantity_estimate}`.slice(0, 200),
+        });
       }
     }
     if (r.image_notes) imageNotes.push(r.image_notes);

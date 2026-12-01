@@ -1,27 +1,77 @@
 ﻿"use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ChefHat,
   Clock3,
+  Loader2,
   RefreshCw,
+  Sparkles,
   UtensilsCrossed,
   Wallet,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { COST_DISCLAIMER } from "@/constants";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { COST_DISCLAIMER, CUISINE_OPTIONS, type CuisineOptionId } from "@/constants";
+import { cuisineImage, recipeImage } from "@/lib/cuisine-images";
 import { track } from "@/lib/client/session";
 import type { Recipe } from "@/validations/recipe";
 
 const RECIPES_KEY = "dapurai:recipes";
+const INVENTORY_KEY = "dapurai:inventory";
 const SELECTED_KEY = "dapurai:selected-recipe";
+const FILTER_PREFS_KEY = "dapurai:filter-prefs";
 
-/** Read-once initial recipes from the session store. */
+/** Confirmed inventory item (persisted across cuisine switches). */
+interface InventoryIngredient {
+  id: string;
+  name: string;
+  category: string;
+  quantity_estimate: string;
+  storage_location?: string;
+}
+
+type Filters = {
+  cuisine: CuisineOptionId;
+  time: string;
+  difficulty: string;
+  budget: string;
+  match: string;
+  styles: string[];
+};
+
+const DEFAULT_FILTERS: Filters = {
+  cuisine: "all",
+  time: "any",
+  difficulty: "any",
+  budget: "any",
+  match: "all",
+  styles: [],
+};
+
+/** Read-once inventory from localStorage (the confirmed ingredient list). */
+function loadInventory(): InventoryIngredient[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(localStorage.getItem(INVENTORY_KEY) ?? "[]") as InventoryIngredient[];
+  } catch {
+    return [];
+  }
+}
+
+/** Read-once initial recipes from the session store (from confirm step). */
 function loadInitialRecipes(): { recipes: Recipe[]; summary: string } {
   if (typeof window === "undefined") return { recipes: [], summary: "" };
   try {
@@ -36,180 +86,453 @@ function loadInitialRecipes(): { recipes: Recipe[]; summary: string } {
   return { recipes: [], summary: "" };
 }
 
+/** Read-once saved filter preferences (survive navigation/refresh). */
+function loadInitialFilters(): Filters {
+  if (typeof window === "undefined") return DEFAULT_FILTERS;
+  try {
+    const raw = localStorage.getItem(FILTER_PREFS_KEY);
+    if (raw) return { ...DEFAULT_FILTERS, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_FILTERS;
+}
+
 export default function RecipesPage() {
   const router = useRouter();
+  const [inventory] = useState<InventoryIngredient[]>(loadInventory);
   const [initial] = useState(loadInitialRecipes);
-  const [recipes] = useState<Recipe[]>(initial.recipes);
-  const [summary] = useState(initial.summary);
-  const [sort, setSort] = useState<string>("match");
-  const [cuisine, setCuisine] = useState<string>("all");
+  const [filters, setFilters] = useState<Filters>(loadInitialFilters);
+  const [recipes, setRecipes] = useState<Recipe[]>(initial.recipes);
+  const [summary, setSummary] = useState(initial.summary);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
+  const persistFilters = (next: Filters) => {
+    setFilters(next);
+    try {
+      localStorage.setItem(FILTER_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
 
+  // ------------------------------------------------------------------
+  // Recipe generation — cuisine changes REGENERATE via the AI, reusing
+  // the confirmed inventory. No re-upload ever happens.
+  // ------------------------------------------------------------------
+  const generate = useCallback(
+    async (cuisine: CuisineOptionId, currentFilters: Filters) => {
+      if (inventory.length === 0) return;
+      setGenerating(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/recipes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ingredients: inventory.map((i) => ({
+              name: i.name,
+              category: i.category,
+              quantity: i.quantity_estimate,
+            })),
+            cuisine,
+            servings: 2,
+            budget_rm: currentFilters.budget !== "any" ? Number(currentFilters.budget) : null,
+            max_total_time_minutes: currentFilters.time !== "any" ? Number(currentFilters.time) : null,
+            cooking_styles: currentFilters.styles,
+            max_missing_ingredients:
+              currentFilters.match === "only-available"
+                ? 0
+                : currentFilters.match === "allow-1-2"
+                  ? 2
+                  : null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Could not generate recipes.");
+        setRecipes(data.recipes ?? []);
+        setSummary(data.summary ?? "");
+        void track("recipes_generated", {
+          cuisine,
+          count: data.recipes?.length ?? 0,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not generate recipes.");
+      } finally {
+        setGenerating(false);
+      }
+    },
+    [inventory]
+  );
+
+  const selectCuisine = (id: CuisineOptionId) => {
+    persistFilters({ ...filters, cuisine: id });
+    void generate(id, filters);
+  };
+
+  const toggleStyle = (styleId: string) => {
+    const next = {
+      ...filters,
+      styles: filters.styles.includes(styleId)
+        ? filters.styles.filter((s) => s !== styleId)
+        : [...filters.styles, styleId],
+    };
+    persistFilters(next);
+    if (inventory.length > 0) void generate(next.cuisine, next);
+  };
+
+  // ------------------------------------------------------------------
+  // Client-side refinement of the AI results (difficulty + match).
+  // ------------------------------------------------------------------
   const visible = useMemo(() => {
     let list = [...recipes];
-    if (cuisine === "Malaysian") {
-      list = list.filter((r) => r.cuisine.toLowerCase().includes("malaysian"));
-    } else if (cuisine === "Asian") {
-      list = list.filter((r) => r.cuisine.toLowerCase().includes("asian") || r.cuisine.toLowerCase().includes("malaysian"));
-    } else if (cuisine === "Vegetarian") {
-      // heuristic: no meat/fish keywords in ingredients
-      const meat = /\b(chicken|ayam|beef|daging|pork|fish|ikan|prawn|udang|squid|sotong|minced meat|lamb)\b/i;
-      list = list.filter(
-        (r) =>
-          !meat.test(r.available_ingredients.map((i) => i.name).join(" ")) &&
-          !meat.test(r.missing_ingredients.map((i) => i.name).join(" "))
-      );
+    if (filters.difficulty !== "any") {
+      list = list.filter((r) => r.difficulty === filters.difficulty);
     }
-    switch (sort) {
-      case "fastest":
-        list.sort(
-          (a, b) =>
-            a.preparation_time_minutes + a.cooking_time_minutes -
-            (b.preparation_time_minutes + b.cooking_time_minutes)
-        );
+    switch (filters.match) {
+      case "only-available":
+        list = list.filter((r) => r.missing_ingredients.length === 0);
         break;
-      case "cheapest":
-        list.sort((a, b) => a.estimated_cost_rm - b.estimated_cost_rm);
+      case "allow-1-2":
+        list = list.filter((r) => r.missing_ingredients.length <= 2);
         break;
-      case "easiest":
-        const order = { Easy: 0, Medium: 1, Hard: 2 } as const;
-        list.sort(
-          (a, b) => order[a.difficulty] - order[b.difficulty]
-        );
-        break;
-      default:
-        list.sort((a, b) => b.ingredient_match_percentage - a.ingredient_match_percentage);
     }
+    list.sort((a, b) => b.ingredient_match_percentage - a.ingredient_match_percentage);
     return list;
-  }, [recipes, sort, cuisine]);
+  }, [recipes, filters]);
 
   const openRecipe = (recipe: Recipe) => {
-    void track("recipe_selected", { name: recipe.recipe_name });
-    sessionStorage.setItem(SELECTED_KEY, JSON.stringify(recipe));
+    void track("recipe_selected", { name: recipe.recipe_name, cuisine: recipe.cuisine });
+    try {
+      sessionStorage.setItem(SELECTED_KEY, JSON.stringify(recipe));
+    } catch {
+      // storage full — navigation still works, detail falls back gracefully
+    }
     router.push(`/recipes/${encodeURIComponent(recipe.recipe_name)}`);
   };
 
+  const hasInventory = inventory.length > 0;
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Discover Recipes
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {recipes.length > 0
-              ? `${recipes.length} ideas matched to your kitchen${summary ? ` â€” ${summary}` : ""}`
-              : "Scan your kitchen to get meal ideas."}
+    <div className="flex flex-col gap-8">
+      {/* ------------------------------------------------ header */}
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">
+          What are you craving today?
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Discover meals you can make with what&apos;s already in your kitchen.
+          {hasInventory && (
+            <span className="font-medium text-foreground">
+              {" "}
+              {inventory.length} ingredients ready.
+            </span>
+          )}
+        </p>
+      </div>
+
+      {/* ------------------------------------------------ cuisine selector */}
+      <section aria-label="Cuisine selector">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Choose a cuisine
+          </h2>
+          {!hasInventory && (
+            <Link href="/kitchen/scanner" className="text-xs text-primary underline underline-offset-2">
+              Scan your kitchen first
+            </Link>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {CUISINE_OPTIONS.map((c) => {
+            const selected = filters.cuisine === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => selectCuisine(c.id)}
+                disabled={generating}
+                aria-pressed={selected}
+                className={`group relative overflow-hidden rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${
+                  selected ? "ring-2 ring-primary" : "ring-1 ring-border hover:ring-primary/40"
+                }`}
+              >
+                <div className="relative aspect-[3/2]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cuisineImage(c.id)}
+                    alt={c.label}
+                    className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                      selected ? "opacity-100" : "opacity-90"
+                    }`}
+                    loading="lazy"
+                  />
+                  <div
+                    className={`absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent transition-opacity ${
+                      selected ? "opacity-100" : "opacity-80"
+                    }`}
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-2.5">
+                    <p className="text-sm font-semibold text-white">{c.label}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[0.65rem] leading-tight text-white/75">
+                      {c.description}
+                    </p>
+                  </div>
+                  {selected && (
+                    <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Sparkles className="size-3" />
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------ filter bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setShowFilters((v) => !v)}>
+          <SlidersHorizontal className="size-3.5" data-icon="inline-start" />
+          Filters
+          {(filters.time !== "any" ||
+            filters.difficulty !== "any" ||
+            filters.budget !== "any" ||
+            filters.match !== "all" ||
+            filters.styles.length > 0) && (
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[0.6rem]">
+              active
+            </Badge>
+          )}
+        </Button>
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={filters.time}
+              onValueChange={(v) => persistFilters({ ...filters, time: v ?? "any" })}
+            >
+              <SelectTrigger size="sm" className="w-36">
+                <SelectValue placeholder="Any time" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any time</SelectItem>
+                <SelectItem value="10">Under 10 min</SelectItem>
+                <SelectItem value="15">Under 15 min</SelectItem>
+                <SelectItem value="30">Under 30 min</SelectItem>
+                <SelectItem value="45">Under 45 min</SelectItem>
+                <SelectItem value="60">Under 60 min</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={filters.difficulty}
+              onValueChange={(v) => persistFilters({ ...filters, difficulty: v ?? "any" })}
+            >
+              <SelectTrigger size="sm" className="w-36">
+                <SelectValue placeholder="Any difficulty" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any difficulty</SelectItem>
+                <SelectItem value="Beginner">Beginner</SelectItem>
+                <SelectItem value="Easy">Easy</SelectItem>
+                <SelectItem value="Intermediate">Intermediate</SelectItem>
+                <SelectItem value="Advanced">Advanced</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={filters.budget}
+              onValueChange={(v) => {
+                const next = { ...filters, budget: v ?? "any" };
+                persistFilters(next);
+                if (hasInventory) void generate(next.cuisine, next);
+              }}
+            >
+              <SelectTrigger size="sm" className="w-36">
+                <SelectValue placeholder="Any budget" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any budget</SelectItem>
+                <SelectItem value="5">Under RM5</SelectItem>
+                <SelectItem value="10">Under RM10</SelectItem>
+                <SelectItem value="15">Under RM15</SelectItem>
+                <SelectItem value="20">Under RM20</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={filters.match}
+              onValueChange={(v) => persistFilters({ ...filters, match: v ?? "all" })}
+            >
+              <SelectTrigger size="sm" className="w-52">
+                <SelectValue placeholder="Any match" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Show all suitable</SelectItem>
+                <SelectItem value="only-available">Only available ingredients</SelectItem>
+                <SelectItem value="allow-1-2">Allow 1–2 missing</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
+      {/* cooking style chips */}
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          { id: "one-pot", label: "One-pot" },
+          { id: "minimal-washing", label: "Minimal washing" },
+          { id: "no-oven", label: "No oven" },
+          { id: "no-fry", label: "No-fry" },
+          { id: "quick", label: "Quick" },
+          { id: "vegetarian", label: "Vegetarian" },
+          { id: "high-protein", label: "High-protein" },
+        ].map((s) => {
+          const active = filters.styles.includes(s.id);
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => toggleStyle(s.id)}
+              aria-pressed={active}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              }`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ------------------------------------------------ states */}
+      {generating && (
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <Loader2 className="size-8 animate-spin text-primary" />
+          <p className="text-sm font-medium">Cooking up ideas…</p>
+          <p className="text-xs text-muted-foreground">
+            Using your {inventory.length} ingredients ·{" "}
+            {CUISINE_OPTIONS.find((c) => c.id === filters.cuisine)?.label}
           </p>
         </div>
-        <Button
-          variant="outline"
-          render={<Link href="/kitchen/scanner" />}
-        >
-          <RefreshCw className="size-4" data-icon="inline-start" />
-          New scan
-        </Button>
-      </div>
+      )}
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2">
-        <Select value={sort} onValueChange={(v) => setSort(v ?? "match")}>
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="Sort by" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="match">Best ingredient match</SelectItem>
-            <SelectItem value="fastest">Fastest to prepare</SelectItem>
-            <SelectItem value="cheapest">Cheapest</SelectItem>
-            <SelectItem value="easiest">Easiest</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={cuisine} onValueChange={(v) => setCuisine(v ?? "all")}>
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="Cuisine" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All cuisines</SelectItem>
-            <SelectItem value="Malaysian">Malaysian</SelectItem>
-            <SelectItem value="Asian">Asian</SelectItem>
-            <SelectItem value="Vegetarian">Vegetarian</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {!generating && error && (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-destructive">{error}</p>
+            <Button variant="outline" onClick={() => void generate(filters.cuisine, filters)}>
+              <RefreshCw className="size-4" data-icon="inline-start" />
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
-      {visible.length === 0 ? (
+      {!generating && !error && !hasInventory && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UtensilsCrossed className="size-5 text-primary" />
-              No recipes yet
+              No ingredients yet
             </CardTitle>
             <CardDescription>
-              Scan or add your ingredients first â€” DapurAI will suggest
-              Malaysian dishes matched to what you have.
+              Scan your kitchen — the AI identifies what you have, then you pick a
+              cuisine and get recipes that fit.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button render={<Link href="/kitchen/scanner" />}>
-              Scan My Kitchen
-            </Button>
+            <Button render={<Link href="/kitchen/scanner" />}>Scan My Kitchen</Button>
           </CardContent>
         </Card>
-      ) : (
+      )}
+
+      {!generating && !error && hasInventory && recipes.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-muted-foreground">
+              No recipes yet — pick a cuisine above to generate ideas.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ------------------------------------------------ recipe results */}
+      {!generating && recipes.length > 0 && (
         <>
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {visible.map((recipe, idx) => (
-              <li
-                key={`${recipe.recipe_name}-${idx}`}
-                className="animate-rise"
-                style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
-              >
-                <button
-                  type="button"
-                  onClick={() => openRecipe(recipe)}
-                  className="w-full text-left"
+          {summary && <p className="animate-rise text-sm text-muted-foreground">{summary}</p>}
+          <motion.ul layout className="grid gap-5 sm:grid-cols-2">
+            <AnimatePresence mode="popLayout">
+              {visible.map((recipe, idx) => (
+                <motion.li
+                  key={`${recipe.recipe_name}-${idx}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.25, delay: Math.min(idx, 8) * 0.04 }}
                 >
-                  <Card className="h-full transition-shadow hover:shadow-md">
-                    <CardHeader>
-                      <div className="flex items-start justify-between gap-2">
-                        <CardTitle>{recipe.recipe_name}</CardTitle>
-                        <Badge
-                          variant={recipe.ingredient_match_percentage >= 80 ? "default" : "secondary"}
-                        >
-                          {recipe.ingredient_match_percentage}% match
-                        </Badge>
+                  <button type="button" onClick={() => openRecipe(recipe)} className="group h-full w-full text-left">
+                    <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
+                      <div className="relative aspect-[16/10] overflow-hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={recipeImage(recipe.recipe_name)}
+                          alt={recipe.recipe_name}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                        <div className="absolute bottom-0 left-0 right-0 flex items-end justify-between gap-2 p-3">
+                          <div>
+                            <Badge variant="secondary" className="mb-1.5 backdrop-blur-sm">
+                              {recipe.cuisine}
+                              {recipe.cuisine_style ? ` · ${recipe.cuisine_style}` : ""}
+                            </Badge>
+                            <p className="text-base font-semibold text-white">
+                              {recipe.recipe_name}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-foreground backdrop-blur-sm">
+                            {recipe.ingredient_match_percentage}% match
+                          </span>
+                        </div>
                       </div>
-                      <CardDescription>{recipe.description}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-3">
-                      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Clock3 className="size-3.5" />
-                          {recipe.preparation_time_minutes + recipe.cooking_time_minutes} min total
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <ChefHat className="size-3.5" />
-                          {recipe.difficulty}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Wallet className="size-3.5" />
-                          {recipe.missing_ingredients.length === 0
-                            ? "RM0 â€” you have everything"
-                            : `~RM${recipe.estimated_cost_rm.toFixed(2)} to buy`}
-                        </span>
-                        <span>{recipe.cuisine}</span>
-                      </div>
-                      {recipe.missing_ingredients.length > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          Missing: {recipe.missing_ingredients.map((m) => m.name).join(", ")}
+                      <CardContent className="flex flex-col gap-2.5 pt-4">
+                        <p className="line-clamp-2 text-sm text-muted-foreground">
+                          {recipe.description}
                         </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                </button>
-              </li>
-            ))}
-          </ul>
+                        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <Clock3 className="size-3.5" />
+                            {recipe.preparation_time_minutes + recipe.cooking_time_minutes} min
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <ChefHat className="size-3.5" />
+                            {recipe.difficulty}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Wallet className="size-3.5" />
+                            {recipe.missing_ingredients.length === 0
+                              ? "RM0 — you have everything"
+                              : `~RM${recipe.estimated_cost_rm.toFixed(2)} to buy`}
+                          </span>
+                        </div>
+                        {recipe.missing_ingredients.length > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Missing: {recipe.missing_ingredients.map((m) => m.name).join(", ")}
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </button>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </motion.ul>
           <p className="text-xs text-muted-foreground">{COST_DISCLAIMER}</p>
         </>
       )}

@@ -6,7 +6,31 @@ import { z } from "zod";
  */
 export const recipeSchema = z.object({
   recipe_name: z.string().min(1).max(120),
-  cuisine: z.string().min(1).max(60).default("Malaysian"),
+  cuisine: z
+    .string()
+    .min(1)
+    .max(60)
+    .transform((s) => {
+      // Normalise common model variants onto the display set. The model
+      // is told the expected values but smaller fallback models drift.
+      const v = s.trim().toLowerCase();
+      if (v.includes("chinese")) return "Chinese" as const;
+      if (v.includes("malay")) return "Malay" as const;
+      if (v.includes("iban") || v.includes("dayak")) return "Iban" as const;
+      if (v.includes("indian")) return "Indian" as const;
+      if (v.includes("italian")) return "Italian" as const;
+      if (v.includes("malaysian")) return "Malaysian" as const;
+      if (v.includes("western")) return "Western" as const;
+      if (v.includes("asian")) return "Asian" as const;
+      if (v.includes("fusion")) return "Fusion" as const;
+      return s.trim() as string;
+    }),
+  /** Traditional, traditional-inspired, or modern adaptation. */
+  cuisine_style: z
+    .string()
+    .max(60)
+    .default("")
+    .describe("e.g. 'Traditional', 'Traditional-inspired', 'Modern adaptation'"),
   description: z.string().min(1).max(400).default("A homemade dish."),
   preparation_time_minutes: z.number().int().min(0).max(240),
   cooking_time_minutes: z.number().int().min(0).max(480),
@@ -15,10 +39,11 @@ export const recipeSchema = z.object({
     .optional()
     .transform((s) => {
       const v = (s ?? "").trim().toLowerCase();
+      if (v.startsWith("b") || v === "beginner") return "Beginner" as const;
       if (v.startsWith("e")) return "Easy" as const;
-      if (v.startsWith("m")) return "Medium" as const;
-      if (v.startsWith("h")) return "Hard" as const;
-      return "Medium" as const;
+      if (v.startsWith("i") || v.includes("med")) return "Intermediate" as const;
+      if (v.startsWith("a")) return "Advanced" as const;
+      return "Easy" as const;
     }),
   servings: z.number().int().min(1).max(20),
   available_ingredients: z.array(
@@ -47,7 +72,12 @@ export const recipeSchema = z.object({
   ),
   estimated_cost_rm: z.number().min(0).max(500),
   cost_is_estimated: z.boolean().default(true),
-  cost_note: z.string().max(200).default(""),
+  cost_note: z
+    .string()
+    .max(200)
+    .nullable()
+    .transform((s) => s ?? "")
+    .default(""),
   instructions: z
     .array(z.string().min(1).max(600))
     .min(3)
@@ -67,9 +97,9 @@ export type RecipeRecommendationResult = z.infer<
   typeof recipeRecommendationResultSchema
 >;
 
-/**
- * Request payload for recipe generation.
- */
+// ---------------------------------------------------------------------------
+// Request payload — now carries the cuisine selector + filters.
+// ---------------------------------------------------------------------------
 export const recipeRequestSchema = z.object({
   ingredients: z
     .array(
@@ -80,7 +110,11 @@ export const recipeRequestSchema = z.object({
       })
     )
     .min(1)
-    .max(60),
+    .max(80),
+  /** Cuisine selector id: chinese | malay | indian | iban | western | italian | random | surprise | all */
+  cuisine: z
+    .enum(["chinese", "malay", "indian", "iban", "western", "italian", "random", "surprise", "all"])
+    .default("all"),
   expiring_soon: z
     .array(z.string().min(1).max(80))
     .default([])
@@ -90,6 +124,10 @@ export const recipeRequestSchema = z.object({
   max_total_time_minutes: z.number().int().min(5).max(240).nullable().default(null),
   servings: z.number().int().min(1).max(20).default(2),
   equipment: z.array(z.string().min(1).max(60)).max(20).default([]),
+  /** Cooking-style filter ids from COOKING_STYLES. */
+  cooking_styles: z.array(z.string().min(1).max(40)).max(8).default([]),
+  /** Max missing ingredients allowed (0 = use only available). */
+  max_missing_ingredients: z.number().int().min(0).max(20).nullable().default(null),
 });
 
 export type RecipeRequest = z.infer<typeof recipeRequestSchema>;

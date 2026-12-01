@@ -332,8 +332,9 @@ export default function ScannerPage() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Scan My Kitchen</h1>
-        <p className="text-sm text-muted-foreground">
-          Photograph your fridge, cabinet or counter — AI lists what it spots.
+        <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted-foreground">
+          Photograph your fridge, cabinet, shelf, counter or grocery bag — fresh
+          food, packaged food and labelled products all count.
         </p>
       </div>
 
