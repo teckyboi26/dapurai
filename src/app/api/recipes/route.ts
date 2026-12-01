@@ -3,6 +3,7 @@ import { recipeRequestSchema } from "@/validations/recipe";
 import { generateRecipes } from "@/lib/ai/recipe-generation";
 import { GeminiError, isConfigured } from "@/lib/ai/gemini";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { recordUsageEvents, saveRecipes } from "@/lib/supabase/store";
 
 /**
  * POST /api/recipes — generate recipe recommendations from
@@ -40,7 +41,42 @@ export async function POST(request: Request) {
   }
 
   try {
+    // Record generation start (session id comes from header if provided).
+    const headerSession = request.headers.get("x-session-id");
+    await recordUsageEvents([
+      {
+        event_type: "recipe_generation_started",
+        session_id: headerSession,
+        event_data: { ingredients: parsed.data.ingredients.length },
+      },
+    ]);
+
     const result = await generateRecipes(parsed.data);
+
+    // Persist generated recipes as the user's recommendation history.
+    await saveRecipes(
+      headerSession && /^[0-9a-f-]{36}$/i.test(headerSession) ? headerSession : null,
+      result.recipes.map((r) => ({
+        recipe_name: r.recipe_name,
+        description: r.description,
+        cuisine: r.cuisine,
+        preparation_time_minutes: r.preparation_time_minutes,
+        cooking_time_minutes: r.cooking_time_minutes,
+        difficulty: r.difficulty,
+        servings: r.servings,
+        estimated_cost_rm: r.estimated_cost_rm,
+        recipe_data: r,
+      }))
+    ).catch(() => ({ stored: 0 }));
+
+    await recordUsageEvents([
+      {
+        event_type: "recipes_generated",
+        session_id: headerSession,
+        event_data: { count: result.recipes.length },
+      },
+    ]);
+
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof GeminiError) {

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { CookingPot, Home, Refrigerator, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { BarChart3, CookingPot, Home, Refrigerator, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { cn } from "cn";
-import { APP_NAME } from "@/constants";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
@@ -27,6 +26,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
             Don&apos;t buy more. Cook what&apos;s already there.
           </span>
+          <Link
+            href="/dashboard"
+            className="ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:ml-0"
+            aria-label="Activity dashboard"
+          >
+            <BarChart3 className="size-4" />
+            Activity
+          </Link>
         </div>
       </header>
 

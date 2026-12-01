@@ -4,6 +4,7 @@ import { recogniseIngredients } from "@/lib/ai/ingredient-recognition";
 import { GeminiError, isConfigured } from "@/lib/ai/gemini";
 import { IMAGE_CONSTRAINTS } from "@/constants";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { recordUsageEvents } from "@/lib/supabase/store";
 
 /**
  * POST /api/scan — recognise ingredients in uploaded kitchen photos.
@@ -53,12 +54,39 @@ export async function POST(request: Request) {
   }
 
   try {
+    // Record the scan event before the (potentially slow) AI call.
+    await recordUsageEvents([
+      {
+        event_type: "scan_started",
+        session_id: parsed.data.session_id,
+        event_data: { images: images.length, storage_location },
+      },
+    ]);
+
     const result = await recogniseIngredients({
       images: images.map((base64) => ({
         mimeType: "image/jpeg", // camera photos; client converts when needed
         base64,
       })),
     });
+
+    // Persist detected ingredients (without images) for the audit trail.
+    const { saveIngredients, saveKitchenSession } = await import(
+      "@/lib/supabase/store"
+    );
+    const sessionId = await saveKitchenSession().catch(() => null);
+    if (sessionId) {
+      await saveIngredients(sessionId, [
+        ...result.ingredients.map((i) => ({
+          name: i.name,
+          category: i.category,
+          quantity: i.quantity_estimate,
+          storage_location,
+          confidence: i.confidence,
+          is_confirmed: false,
+        })),
+      ]).catch(() => ({ stored: 0 }));
+    }
 
     return NextResponse.json({
       ...result,
