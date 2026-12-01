@@ -34,6 +34,7 @@ export type GeminiErrorCode =
   | "schema"
   | "config"
   | "network"
+  | "quota"
   | "unknown";
 
 export class GeminiError extends Error {
@@ -149,7 +150,9 @@ async function callGemini(
           lastError = err;
           break;
         }
-        // schema/config/network/unknown: surface immediately.
+        // quota/schema/config/network/unknown: surface immediately —
+        // quota exhaustion cannot be retried away, and the others carry
+        // real information the caller needs.
         throw err;
       }
     }
@@ -196,6 +199,16 @@ async function callGeminiOnce(
     // skip to the next model rather than failing the whole request.
     if (response.status === 404 && /no longer available/i.test(message)) {
       throw new GeminiError(message, 404, "unavailable");
+    }
+    // Quota exhaustion (daily/monthly free-tier limit) — retrying and
+    // falling back to other models cannot help: the account is out of
+    // requests. Surface an honest message immediately.
+    if (response.status === 429 && /quota/i.test(message)) {
+      throw new GeminiError(
+        "The AI service's daily quota has been used up. Please try again tomorrow or ask the owner to upgrade the API plan.",
+        429,
+        "quota"
+      );
     }
     if (response.status === 429 || response.status === 503) {
       throw new GeminiError(

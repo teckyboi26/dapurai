@@ -88,10 +88,10 @@ export async function POST(request: Request) {
       });
     } catch (err) {
       if (err instanceof GeminiError) {
-        // Capacity / config failures affect every image equally —
+        // Capacity / quota / config failures affect every image equally —
         // fail fast with a clear message instead of hammering the API
         // N times to produce N identical errors.
-        if (err.code === "capacity" || err.code === "config") {
+        if (err.code === "capacity" || err.code === "quota" || err.code === "config") {
           hardFailure = err;
           break;
         }
