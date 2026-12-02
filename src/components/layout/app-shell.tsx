@@ -45,17 +45,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Dapur<span className="text-primary">AI</span>
             </span>
           </Link>
+          {/* Tagline only — navigation (incl. Profile) lives exclusively in
+              the nav bar / mobile tab bar: one source of truth, one button. */}
           <span className="ml-auto hidden text-xs text-background/70 sm:block">
             Don&apos;t buy more. Cook what&apos;s already there.
           </span>
-          <Link
-            href="/profile"
-            className="ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-background/80 transition-colors hover:bg-background/10 hover:text-background sm:ml-0"
-            aria-label="Profile"
-          >
-            <UserRound className="size-4" strokeWidth={2} />
-            Profile
-          </Link>
         </div>
       </header>
 

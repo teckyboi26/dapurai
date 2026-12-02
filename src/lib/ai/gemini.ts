@@ -119,11 +119,28 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const CAPACITY_RETRIES = 2;
 const BACKOFF_MS = [1_200, 3_000];
 
+// ---------------------------------------------------------------------------
+// Success memory: remembers the most recent model that SUCCEEDED. The
+// chain tries it first on the next call. This avoids burning 5 quota
+// requests on busy fallback models before finding a working one —
+// measured: 6 requests/image → typically 1-2 once memory is warm.
+// Reset automatically: if the remembered model starts failing with
+// capacity/quota, the chain falls through as before.
+// ---------------------------------------------------------------------------
+let lastGoodModel: string | null = null;
+
 async function callGemini(
   model: string,
-  body: GeminiRequestBody
+  body: GeminiRequestBody,
+  kind: string = "text"
 ): Promise<string> {
-  const models = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
+  // Order: remembered-success model first, then the configured model,
+  // then remaining fallbacks.
+  const all = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
+  const models =
+    lastGoodModel && lastGoodModel !== model && all.includes(lastGoodModel)
+      ? [lastGoodModel, ...all.filter((m) => m !== lastGoodModel)]
+      : all;
   let lastError: GeminiError | null = null;
   let anyCapacity = false;
   let anyQuota = false;
@@ -134,7 +151,9 @@ async function callGemini(
     // next throttled model.
     for (let attempt = 0; attempt <= CAPACITY_RETRIES; attempt++) {
       try {
-        return await callGeminiOnce(candidateModel, body);
+        const text = await callGeminiOnce(candidateModel, body, kind);
+        lastGoodModel = candidateModel; // remember for subsequent calls
+        return text;
       } catch (err) {
         if (!(err instanceof GeminiError)) throw err;
         if (err.code === "capacity") {
@@ -184,10 +203,19 @@ async function callGemini(
   );
 }
 
+/** Development/debug request log — lets audits count actual outbound
+ * AI requests per user action. Gated to avoid production noise. */
+const AI_REQUEST_LOG = process.env.AI_REQUEST_LOG === "1";
+function logAiRequest(model: string, kind: string) {
+  if (AI_REQUEST_LOG) console.log(`[ai-request] ${kind} ${model}`);
+}
+
 async function callGeminiOnce(
   model: string,
-  body: GeminiRequestBody
+  body: GeminiRequestBody,
+  kind: string = "text"
 ): Promise<string> {
+  logAiRequest(model, kind);
   const key = getApiKey();
   let response: Response;
   try {
@@ -281,7 +309,7 @@ export async function generateWithImages(options: {
     ...(options.systemInstruction
       ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
       : {}),
-  });
+  }, "vision");
 }
 
 /**
@@ -303,7 +331,7 @@ export async function generateStructuredText(options: {
     ...(options.systemInstruction
       ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
       : {}),
-  });
+  }, "text");
 }
 
 /**

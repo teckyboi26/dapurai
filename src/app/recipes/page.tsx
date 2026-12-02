@@ -298,15 +298,17 @@ export default function RecipesPage() {
           )}
         </div>
 
-        {/* Signature interaction: rotating circular cuisine explorer */}
+        {/* Signature interaction: rotating circular cuisine explorer.
+            mt-2 gives the rotating cards clearance below the heading. */}
         <CircularCuisineExplorer
           selected={filters.cuisine}
           onSelect={selectCuisine}
           disabled={generating}
         />
 
-        {/* Special modes: compact chips below the ring */}
-        <div className="flex flex-wrap justify-center gap-2">
+        {/* Special modes — clearly OUTSIDE the ring's visual area, in a
+            bordered strip so nothing can overlap the rotating cards. */}
+        <div className="mt-3 flex flex-wrap justify-center gap-2 border-t border-border/60 pt-4">
           {CUISINE_OPTIONS.filter((c) => ["random", "surprise", "all"].includes(c.id)).map((c) => {
             const active = filters.cuisine === c.id;
             return (
@@ -316,7 +318,7 @@ export default function RecipesPage() {
                 onClick={() => selectCuisine(c.id)}
                 disabled={generating}
                 aria-pressed={active}
-                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all disabled:opacity-60 ${
+                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-all disabled:opacity-60 ${
                   active
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "border border-border bg-card text-foreground hover:border-primary/40"

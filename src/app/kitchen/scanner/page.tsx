@@ -164,7 +164,11 @@ export default function ScannerPage() {
 
   // ------------------------------------------------ scanning
   const scan = async () => {
-    if (photos.length === 0) return;
+    // Add-More-Photos: analyse ONLY photos that haven't completed yet.
+    // Previously-confirmed photos are never re-analysed — their
+    // ingredients are already merged into the results state.
+    const toScan = photos.filter((p) => p.status !== "completed");
+    if (toScan.length === 0) return;
     const sessionId = getSessionId();
     setState({ phase: "scanning" });
     setPhotos((prev) =>
@@ -180,7 +184,7 @@ export default function ScannerPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          images: photos.map((p) => ({
+          images: toScan.map((p) => ({
             id: p.id,
             base64: p.base64,
             mime_type: p.mimeType,
@@ -195,12 +199,21 @@ export default function ScannerPage() {
 
       const perImage = (data.results ?? []) as ImageScanResult[];
       const okCount = perImage.filter((r) => r.ok).length;
-      setState({
+      const newIngredients = (data.ingredients ?? []) as DetectedIngredient[];
+      setState((s) => ({
         phase: "results",
-        ingredients: (data.ingredients ?? []) as DetectedIngredient[],
-        imageNotes: data.image_notes ?? "",
-        partialFailures: perImage.length - okCount,
-      });
+        // Merge: keep previously detected ingredients (already confirmed
+        // by earlier scans) and add the new batch, deduped by name.
+        ingredients:
+          s.phase === "results"
+            ? mergeIngredients(s.ingredients, newIngredients)
+            : newIngredients,
+        imageNotes: data.image_notes ?? (s.phase === "results" ? s.imageNotes : ""),
+        // Total failures = failures from THIS batch + any still-failed
+        // photos from before.
+        partialFailures:
+          (s.phase === "results" ? s.partialFailures : 0) + (perImage.length - okCount),
+      }));
       setPhotos((prev) =>
         prev.map((p) => {
           const r = perImage.find((x) => x.image_id === p.id);
@@ -307,6 +320,7 @@ export default function ScannerPage() {
   };
 
   const anyScanning = photos.some((p) => p.status === "analysing");
+  const allCompleted = photos.length > 0 && photos.every((p) => p.status === "completed");
   const canScan =
     photos.length > 0 &&
     !anyScanning &&
@@ -418,25 +432,39 @@ export default function ScannerPage() {
         </div>
       )}
 
-      {/* Primary action */}
-      <Button
-        size="lg"
-        className="h-12 text-base"
-        disabled={!canScan || (state.phase === "results" && state.partialFailures === 0 && photos.every((p) => p.status === "completed"))}
-        onClick={scan}
-      >
-        {anyScanning ? (
-          <>
-            <Loader2 className="size-5 animate-spin" data-icon="inline-start" />
-            {scanLabel()}
-          </>
-        ) : (
-          <>
-            <ScanLine className="size-5" data-icon="inline-start" />
-            {scanLabel()}
-          </>
-        )}
-      </Button>
+      {/* Primary action — never a dead disabled button: when everything
+          is analysed it becomes a secondary "add more" affordance, and
+          the CTA shifts to confirming ingredients (shown in results). */}
+      {allCompleted && state.phase === "results" ? (
+        <Button
+          size="lg"
+          variant="outline"
+          className="h-12 text-base"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <Camera className="size-5" data-icon="inline-start" />
+          Add more photos
+        </Button>
+      ) : (
+        <Button
+          size="lg"
+          className="h-12 text-base"
+          disabled={!canScan}
+          onClick={scan}
+        >
+          {anyScanning ? (
+            <>
+              <Loader2 className="size-5 animate-spin" data-icon="inline-start" />
+              {scanLabel()}
+            </>
+          ) : (
+            <>
+              <ScanLine className="size-5" data-icon="inline-start" />
+              {scanLabel()}
+            </>
+          )}
+        </Button>
+      )}
 
       {/* Results */}
       {state.phase === "results" && (

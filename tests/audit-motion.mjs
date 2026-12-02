@@ -142,7 +142,7 @@ try {
 
   // ---------------- 6. Core flows unaffected ----------------
   for (const [label, path, marker] of [
-    ["Home", "/", "possibilities"],
+    ["Home", "/", "wonderful"],
     ["Discover", "/recipes", "cook today"],
     ["Shopping", "/shopping", "Shopping List"],
     ["Profile", "/profile", "Cooking Profile"],

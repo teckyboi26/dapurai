@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, Camera, Leaf, Sparkles } from "lucide-react";
+import { ArrowRight, Camera, Leaf, Sparkles, UserRound, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CUISINE_OPTIONS, APP_NAME } from "@/constants";
-import { heroImage, cuisineImage, foodTextureImage } from "@/lib/cuisine-images";
+import { heroImage, cuisineImage } from "@/lib/cuisine-images";
 import { Reveal } from "@/components/motion/reveal";
 import { Carousel } from "@/components/motion/carousel";
+import { ExpiringSection } from "@/components/home/expiring-section";
 
 export default function Home() {
   return (
@@ -17,11 +18,11 @@ export default function Home() {
             <Sparkles className="size-3.5" />
             AI kitchen assistant for Malaysian homes
           </div>
-          <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight text-balance sm:text-4xl lg:text-5xl">
-            Your kitchen has more possibilities than you think.
+          <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]">
+            Make something wonderful with what&apos;s already in your kitchen.
           </h1>
           <p className="max-w-md text-base leading-relaxed text-muted-foreground">
-            Discover delicious meals using ingredients you already have.
+            Discover recipes, reduce food waste and make the most of every ingredient.
           </p>
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <Button
@@ -42,10 +43,6 @@ export default function Home() {
               <ArrowRight className="size-4.5" data-icon="inline-end" />
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Photograph your fridge or pantry — AI identifies fresh and packaged food,
-            reads labels, and suggests what to cook tonight.
-          </p>
         </div>
         <div className="relative">
           <div className="overflow-hidden rounded-2xl">
@@ -72,124 +69,150 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ------------------------------------------------ how it works */}
+      {/* ------------------------------------------------ quick access */}
+      <section className="grid grid-cols-2 gap-3">
+        <Link
+          href="/kitchen/ingredients"
+          className="group flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/40"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground">
+            <UtensilsCrossed className="size-4.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">My Kitchen</p>
+            <p className="truncate text-xs text-muted-foreground">Ingredients &amp; inventory</p>
+          </div>
+          <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </Link>
+        <Link
+          href="/recipes"
+          className="group flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/40"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground">
+            <Sparkles className="size-4.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Discover Recipes</p>
+            <p className="truncate text-xs text-muted-foreground">Cuisines &amp; smart filters</p>
+          </div>
+          <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      </section>
+
+      {/* ------------------------------------------------ use what's expiring first */}
       <Reveal>
-        <section>
-          <h2 className="mb-3 text-xl font-semibold tracking-tight">How {APP_NAME} works</h2>
-          <ol className="grid gap-3 sm:grid-cols-3">
-          {[
-            {
-              title: "Snap your kitchen",
-              text: "Multiple photos of the fridge, freezer, pantry or counter. Packaged food counts — labels are read.",
-            },
-            {
-              title: "Confirm the inventory",
-              text: "Review what the AI recognised, fix anything wrong, add expiry dates and storage.",
-            },
-            {
-              title: "Pick a cuisine, cook tonight",
-              text: "Chinese, Malay, Indian, Iban, Western, Italian — recipes adapted to what you actually have.",
-            },
-          ].map((step, i) => (
-            <li key={step.title} className="rounded-xl border bg-card p-4">
-              <p className="text-xs font-semibold tracking-widest text-primary">
-                STEP {i + 1}
-              </p>
-              <p className="mt-1.5 text-sm font-medium">{step.title}</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {step.text}
-              </p>
-            </li>
-          ))}
-          </ol>
-        </section>
+        <ExpiringSection />
       </Reveal>
 
       {/* ------------------------------------------------ cuisine discovery */}
       <Reveal>
         <section>
           <div className="mb-3 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight">Cuisines to explore</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              The same ingredients, six culinary traditions.
-            </p>
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight">Cuisines to explore</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                The same ingredients, six culinary traditions.
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" render={<Link href="/recipes" />}>
+              View all
+              <ArrowRight className="size-4" data-icon="inline-end" />
+            </Button>
           </div>
-          <Button variant="ghost" size="sm" render={<Link href="/recipes" />}>
-            View all
-            <ArrowRight className="size-4" data-icon="inline-end" />
-          </Button>
-        </div>
-        {/* Scroll-snap carousel: swipe on mobile, arrows + drag on desktop */}
-        <Carousel ariaLabel="Cuisine explorer" itemClassName="w-36 sm:w-44">
-          {CUISINE_OPTIONS.filter((c) => !["random", "surprise", "all"].includes(c.id)).map((c) => (
-            <Link
-              key={c.id}
-              href="/recipes"
-              className="group relative block overflow-hidden rounded-xl"
-              aria-label={`Explore ${c.label} recipes`}
-            >
-              <div className="relative aspect-[3/4] sm:aspect-[3/4]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={cuisineImage(c.id, 320, 420)}
-                  alt={c.label}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-                <p className="absolute inset-x-0 bottom-0 p-2.5 text-sm font-semibold text-white">
-                  {c.label}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </Carousel>
-      </section>
+          <Carousel ariaLabel="Cuisine explorer" itemClassName="w-36 sm:w-44">
+            {CUISINE_OPTIONS.filter((c) => !["random", "surprise", "all"].includes(c.id)).map((c) => (
+              <Link
+                key={c.id}
+                href="/recipes"
+                className="group relative block overflow-hidden rounded-xl"
+                aria-label={`Explore ${c.label} recipes`}
+              >
+                <div className="relative aspect-[3/4]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cuisineImage(c.id, 320, 420)}
+                    alt={c.label}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                  <p className="absolute inset-x-0 bottom-0 p-2.5 text-sm font-semibold text-white">
+                    {c.label}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </Carousel>
+        </section>
       </Reveal>
 
-      {/* ------------------------------------------------ waste reduction */}
+      {/* ------------------------------------------------ how it works (compact) */}
+      <Reveal>
+        <section>
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">How {APP_NAME} works</h2>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                title: "Snap your kitchen",
+                text: "Multiple photos — packaged food counts, labels are read.",
+              },
+              {
+                title: "Confirm the inventory",
+                text: "Fix anything wrong, add expiry dates and storage.",
+              },
+              {
+                title: "Pick a cuisine, cook tonight",
+                text: "Six traditions, adapted to what you actually have.",
+              },
+            ].map((step, i) => (
+              <li key={step.title} className="rounded-xl border bg-card p-4">
+                <p className="text-xs font-semibold tracking-widest text-primary">
+                  STEP {i + 1}
+                </p>
+                <p className="mt-1.5 text-sm font-medium">{step.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {step.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </Reveal>
+
+      {/* ------------------------------------------------ budget + smart features */}
       <Reveal>
         <section className="grid gap-4 sm:grid-cols-2">
-        <Card className="overflow-hidden">
-          <div className="relative aspect-[16/9]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={foodTextureImage(640, 360)}
-              alt="Fresh vegetables"
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
-          </div>
-          <CardHeader>
-            <CardDescription>Food waste</CardDescription>
-            <CardTitle className="text-lg">Use what&apos;s expiring first</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Add expiry dates and {APP_NAME} prioritises recipes that use what needs
-            eating soon.
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Budget mode</CardDescription>
-            <CardTitle className="text-lg">Cook within RM10</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-            Set a budget and recipes are ranked by the cost of only the missing
-            ingredients — honest estimates, no invented prices.
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {["Under 30 min", "One-pot", "Vegetarian", "High-protein", "No-fry"].map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Budget mode</CardDescription>
+              <CardTitle className="text-lg">Cook within RM10</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Set a budget and recipes are ranked by the cost of only the missing
+              ingredients — honest estimates, no invented prices.
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {["Under 30 min", "One-pot", "Vegetarian", "High-protein", "No-fry"].map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Equipment-aware</CardDescription>
+              <CardTitle className="text-lg">Recipes that fit your kitchen</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Tell DapurAI which appliances you own — no oven recipes without an
+              oven, practical alternatives explained when they exist, and cooking
+              time respected honestly.
+            </CardContent>
+          </Card>
         </section>
       </Reveal>
     </div>

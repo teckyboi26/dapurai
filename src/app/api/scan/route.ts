@@ -69,53 +69,89 @@ export async function POST(request: Request) {
     },
   ]).catch(() => undefined);
 
-  // --- Per-image analysis ------------------------------------------------
-  const results: ImageScanResult[] = [];
-  let hardFailure: GeminiError | null = null;
+  // --- Per-image analysis, bounded concurrency ---------------------------
+  // Images are independent: analyse them in parallel (2 at a time —
+  // enough to halve wall-clock time without hammering the provider's
+  // rate limits). A failed image gets its own error; capacity/quota/
+  // config failures fail the whole request fast.
+  const CONCURRENCY = 2;
+  const results: ImageScanResult[] = new Array(images.length);
+   
+  let hardFailure: GeminiError | null = null as GeminiError | null;
+  let aborted = false;
 
-  for (const img of images) {
+  const analyseOne = async (img: (typeof images)[number], index: number) => {
+    if (aborted) {
+      results[index] = {
+        image_id: img.id,
+        ok: false,
+        ingredients: [],
+        error_code: "api_error",
+        error_message: "Skipped — the AI service became unavailable.",
+        image_notes: "",
+      };
+      return;
+    }
     try {
       const result = await recogniseIngredients({
         images: [{ mimeType: img.mime_type, base64: img.base64 }],
       });
-      results.push({
+      results[index] = {
         image_id: img.id,
         ok: true,
         ingredients: result.ingredients,
         image_notes: result.image_notes,
         error_code: null,
         error_message: null,
-      });
+      };
     } catch (err) {
       if (err instanceof GeminiError) {
-        // Capacity / quota / config failures affect every image equally —
-        // fail fast with a clear message instead of hammering the API
-        // N times to produce N identical errors.
         if (err.code === "capacity" || err.code === "quota" || err.code === "config") {
-          hardFailure = err;
-          break;
+          if (!hardFailure) hardFailure = err;
+          aborted = true;
+          results[index] = {
+            image_id: img.id,
+            ok: false,
+            ingredients: [],
+            error_code: "api_error",
+            error_message: "Skipped — the AI service became unavailable.",
+            image_notes: "",
+          };
+          return;
         }
-        results.push({
+        results[index] = {
           image_id: img.id,
           ok: false,
           ingredients: [],
           error_code: "api_error",
           error_message: err.message,
           image_notes: "",
-        });
+        };
       } else {
         console.error("Unexpected scan error for image", img.id, err);
-        results.push({
+        results[index] = {
           image_id: img.id,
           ok: false,
           ingredients: [],
           error_code: "api_error",
           error_message: "This photo could not be analysed.",
           image_notes: "",
-        });
+        };
       }
     }
-  }
+  };
+
+  // Bounded-concurrency pool: starts up to CONCURRENCY tasks, feeds the
+  // next as each finishes. Order in `results` is preserved by index.
+  const queue = images.map((img, i) => ({ img, i }));
+  const workers = Array.from({ length: Math.min(CONCURRENCY, images.length) }, async () => {
+    while (queue.length > 0 && !aborted) {
+      const next = queue.shift();
+      if (!next) break;
+      await analyseOne(next.img, next.i);
+    }
+  });
+  await Promise.all(workers);
 
   if (hardFailure) {
     return NextResponse.json(
