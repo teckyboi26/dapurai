@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Check, Plus, ShoppingCart, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -136,14 +137,26 @@ export default function ShoppingPage() {
           </CardHeader>
           <CardContent>
             <ul className="flex flex-col gap-1">
+              <AnimatePresence initial={false}>
               {items.map((item) => (
-                <li
+                <motion.li
                   key={item.id}
-                  className="flex items-center gap-3 rounded-lg p-2.5 transition-colors hover:bg-muted/50"
+                  layout
+                  initial={{ opacity: 0, height: 0, x: -10 }}
+                  animate={{ opacity: 1, height: "auto", x: 0 }}
+                  exit={{ opacity: 0, height: 0, x: 24, transition: { duration: 0.18 } }}
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  className="flex items-center gap-3 overflow-hidden rounded-lg p-2.5 hover:bg-muted/50"
                 >
-                  <button
+                  <motion.button
                     type="button"
                     onClick={() => togglePurchased(item)}
+                    whileTap={{ scale: 0.85 }}
+                    animate={
+                      item.is_purchased
+                        ? { scale: [1, 1.25, 1], transition: { duration: 0.28 } }
+                        : {}
+                    }
                     className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                       item.is_purchased
                         ? "border-primary bg-primary text-primary-foreground"
@@ -151,16 +164,34 @@ export default function ShoppingPage() {
                     }`}
                     aria-label={`Mark ${item.name} as ${item.is_purchased ? "not bought" : "bought"}`}
                   >
-                    {item.is_purchased && <Check className="size-3.5" />}
-                  </button>
+                    <AnimatePresence>
+                      {item.is_purchased && (
+                        <motion.span
+                          initial={{ scale: 0, rotate: -45, opacity: 0 }}
+                          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                          exit={{ scale: 0, opacity: 0 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 20 }}
+                          className="flex"
+                        >
+                          <Check className="size-3.5" strokeWidth={3} />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
                   <div className="min-w-0 flex-1">
-                    <p
+                    <motion.p
+                      animate={
+                        item.is_purchased
+                          ? { opacity: 0.55, x: 4 }
+                          : { opacity: 1, x: 0 }
+                      }
+                      transition={{ duration: 0.2 }}
                       className={`truncate text-sm font-medium capitalize ${
                         item.is_purchased ? "text-muted-foreground line-through" : ""
                       }`}
                     >
                       {item.name}
-                    </p>
+                    </motion.p>
                     {item.quantity && (
                       <p className="text-xs text-muted-foreground">
                         {item.quantity}
@@ -177,8 +208,9 @@ export default function ShoppingPage() {
                   >
                     <Trash2 className="size-4" />
                   </Button>
-                </li>
+                </motion.li>
               ))}
+              </AnimatePresence>
             </ul>
           </CardContent>
         </Card>

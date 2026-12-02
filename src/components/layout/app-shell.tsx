@@ -11,6 +11,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { cn } from "cn";
+import { ScanFab } from "@/components/layout/scan-fab";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: House },
@@ -94,6 +95,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-24 md:pb-10">
         {children}
       </main>
+
+      {/* Expanding Scan FAB — signature action, everywhere except the
+          scanner page itself (which would duplicate it). */}
+      {pathname !== "/kitchen/scanner" && <ScanFab />}
 
       {/* Mobile bottom tab bar — 5 tabs, tomato selected state */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur md:hidden">

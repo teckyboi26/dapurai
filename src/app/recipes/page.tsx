@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -31,8 +33,8 @@ import {
   equipmentLabel,
   type CuisineOptionId,
 } from "@/constants";
-import { cuisineImage, recipeImage } from "@/lib/cuisine-images";
-import { Carousel } from "@/components/motion/carousel";
+import { recipeImage } from "@/lib/cuisine-images";
+import { CircularCuisineExplorer } from "@/components/motion/circular-carousel";
 import { track } from "@/lib/client/session";
 import { loadPrefs, type KitchenPrefs, EMPTY_PREFS } from "@/lib/client/preferences";
 import { useHydrated } from "@/lib/client/use-hydrated";
@@ -128,7 +130,7 @@ export default function RecipesPage() {
   const [summary, setSummary] = useState(initial.summary);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   // Kitchen equipment → human-readable list sent to the AI.
   const ownedEquipment = useMemo(
@@ -284,10 +286,10 @@ export default function RecipesPage() {
       </div>
 
       {/* ------------------------------------------------ cuisine selector */}
-      <section aria-label="Cuisine selector">
-        <div className="mb-3 flex items-center justify-between">
+      <section aria-label="Cuisine selector" className="flex flex-col gap-4">
+        <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Choose a cuisine
+            Spin to choose a cuisine
           </h2>
           {!hasInventory && (
             <Link href="/kitchen/scanner" className="text-xs text-primary underline underline-offset-2">
@@ -295,104 +297,42 @@ export default function RecipesPage() {
             </Link>
           )}
         </div>
-        {/* Mobile: swipeable carousel; ≥sm: grid */}
-        <div className="md:hidden">
-          <Carousel ariaLabel="Cuisine selector" itemClassName="w-40">
-            {CUISINE_OPTIONS.map((c) => {
-              const selected = filters.cuisine === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => selectCuisine(c.id)}
-                  disabled={generating}
-                  aria-pressed={selected}
-                  className={`group relative block w-full overflow-hidden rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${
-                    selected ? "ring-2 ring-primary" : "ring-1 ring-border hover:ring-primary/40"
-                  }`}
-                >
-                  <div className="relative aspect-[3/2]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={cuisineImage(c.id, 320, 220)}
-                      alt={c.label}
-                      className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
-                        selected ? "opacity-100" : "opacity-90"
-                      }`}
-                      loading="lazy"
-                    />
-                    <div
-                      className={`absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent transition-opacity ${
-                        selected ? "opacity-100" : "opacity-80"
-                      }`}
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-2.5">
-                      <p className="text-sm font-semibold text-white">{c.label}</p>
-                      <p className="mt-0.5 line-clamp-2 text-[0.65rem] leading-tight text-white/75">
-                        {c.description}
-                      </p>
-                    </div>
-                    {selected && (
-                      <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                        <Sparkles className="size-3" />
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </Carousel>
-        </div>
-        <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5">
-          {CUISINE_OPTIONS.map((c) => {
-            const selected = filters.cuisine === c.id;
+
+        {/* Signature interaction: rotating circular cuisine explorer */}
+        <CircularCuisineExplorer
+          selected={filters.cuisine}
+          onSelect={selectCuisine}
+          disabled={generating}
+        />
+
+        {/* Special modes: compact chips below the ring */}
+        <div className="flex flex-wrap justify-center gap-2">
+          {CUISINE_OPTIONS.filter((c) => ["random", "surprise", "all"].includes(c.id)).map((c) => {
+            const active = filters.cuisine === c.id;
             return (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => selectCuisine(c.id)}
                 disabled={generating}
-                aria-pressed={selected}
-                className={`group relative overflow-hidden rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${
-                  selected ? "ring-2 ring-primary" : "ring-1 ring-border hover:ring-primary/40"
+                aria-pressed={active}
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all disabled:opacity-60 ${
+                  active
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "border border-border bg-card text-foreground hover:border-primary/40"
                 }`}
               >
-                <div className="relative aspect-[3/2]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={cuisineImage(c.id)}
-                    alt={c.label}
-                    className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
-                      selected ? "opacity-100" : "opacity-90"
-                    }`}
-                    loading="lazy"
-                  />
-                  <div
-                    className={`absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent transition-opacity ${
-                      selected ? "opacity-100" : "opacity-80"
-                    }`}
-                  />
-                  <div className="absolute inset-x-0 bottom-0 p-2.5">
-                    <p className="text-sm font-semibold text-white">{c.label}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[0.65rem] leading-tight text-white/75">
-                      {c.description}
-                    </p>
-                  </div>
-                  {selected && (
-                    <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                      <Sparkles className="size-3" />
-                    </span>
-                  )}
-                </div>
+                <Sparkles className="size-3.5" />
+                {c.label}
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* ------------------------------------------------ filter bar (desktop grid end) */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => setShowFilters((v) => !v)}>
+      {/* ------------------------------------------------ filter drawer */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button variant="outline" size="sm" onClick={() => setFilterOpen(true)}>
           <SlidersHorizontal className="size-3.5" data-icon="inline-start" />
           Filters
           {(filters.time !== "any" ||
@@ -405,111 +345,190 @@ export default function RecipesPage() {
             </Badge>
           )}
         </Button>
-        {showFilters && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={filters.time}
-              onValueChange={(v) => {
-                const next = { ...filters, time: v ?? "any" };
-                persistFilters(next);
-                if (hasInventory) void generate(next.cuisine, next);
-              }}
-            >
-              <SelectTrigger size="sm" className="w-40">
-                <SelectValue placeholder="Any time" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any time</SelectItem>
-                {COOKING_TIME_PREFERENCES.map((c) => (
-                  <SelectItem key={c.id} value={String(c.maxMinutes)}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={filters.difficulty}
-              onValueChange={(v) => persistFilters({ ...filters, difficulty: v ?? "any" })}
-            >
-              <SelectTrigger size="sm" className="w-36">
-                <SelectValue placeholder="Any difficulty" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any difficulty</SelectItem>
-                <SelectItem value="Beginner">Beginner</SelectItem>
-                <SelectItem value="Easy">Easy</SelectItem>
-                <SelectItem value="Intermediate">Intermediate</SelectItem>
-                <SelectItem value="Advanced">Advanced</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={filters.budget}
-              onValueChange={(v) => {
-                const next = { ...filters, budget: v ?? "any" };
-                persistFilters(next);
-                if (hasInventory) void generate(next.cuisine, next);
-              }}
-            >
-              <SelectTrigger size="sm" className="w-36">
-                <SelectValue placeholder="Any budget" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any budget</SelectItem>
-                <SelectItem value="5">Under RM5</SelectItem>
-                <SelectItem value="10">Under RM10</SelectItem>
-                <SelectItem value="15">Under RM15</SelectItem>
-                <SelectItem value="20">Under RM20</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={filters.match}
-              onValueChange={(v) => persistFilters({ ...filters, match: v ?? "all" })}
-            >
-              <SelectTrigger size="sm" className="w-52">
-                <SelectValue placeholder="Any match" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Show all suitable</SelectItem>
-                <SelectItem value="only-available">Only available ingredients</SelectItem>
-                <SelectItem value="allow-1-2">Allow 1–2 missing</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        {(filters.time !== "any" ||
+          filters.difficulty !== "any" ||
+          filters.budget !== "any" ||
+          filters.match !== "all" ||
+          filters.styles.length > 0) && (
+          <button
+            type="button"
+            onClick={() => {
+              const next = {
+                ...filters,
+                time: "any",
+                difficulty: "any",
+                budget: "any",
+                match: "all",
+                styles: [],
+              };
+              persistFilters(next);
+              if (hasInventory) void generate(next.cuisine, next);
+            }}
+            className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            Clear all
+          </button>
         )}
       </div>
 
-      {/* cooking style chips */}
-      <div className="flex flex-wrap gap-1.5">
-        {[
-          { id: "one-pot", label: "One-pot" },
-          { id: "minimal-washing", label: "Minimal washing" },
-          { id: "no-oven", label: "No oven" },
-          { id: "no-fry", label: "No-fry" },
-          { id: "quick", label: "Quick" },
-          { id: "vegetarian", label: "Vegetarian" },
-          { id: "high-protein", label: "High-protein" },
-        ].map((s) => {
-          const active = filters.styles.includes(s.id);
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => toggleStyle(s.id)}
-              aria-pressed={active}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-              }`}
-            >
-              {s.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Right-side filter drawer — slide-in panel, all filters in one place */}
+      <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-sm"
+        >
+          <div className="flex items-center justify-between border-b p-4">
+            <div>
+              <h2 className="font-semibold">Recipe filters</h2>
+              <p className="text-xs text-muted-foreground">
+                Applied instantly — recipes regenerate with your inventory.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Cooking time
+              </Label>
+              <Select
+                value={filters.time}
+                onValueChange={(v) => {
+                  const next = { ...filters, time: v ?? "any" };
+                  persistFilters(next);
+                  if (hasInventory) void generate(next.cuisine, next);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Any time" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any time</SelectItem>
+                  {COOKING_TIME_PREFERENCES.map((c) => (
+                    <SelectItem key={c.id} value={String(c.maxMinutes)}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Difficulty
+              </Label>
+              <Select
+                value={filters.difficulty}
+                onValueChange={(v) => persistFilters({ ...filters, difficulty: v ?? "any" })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Any difficulty" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any difficulty</SelectItem>
+                  <SelectItem value="Beginner">Beginner</SelectItem>
+                  <SelectItem value="Easy">Easy</SelectItem>
+                  <SelectItem value="Intermediate">Intermediate</SelectItem>
+                  <SelectItem value="Advanced">Advanced</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Budget
+              </Label>
+              <Select
+                value={filters.budget}
+                onValueChange={(v) => {
+                  const next = { ...filters, budget: v ?? "any" };
+                  persistFilters(next);
+                  if (hasInventory) void generate(next.cuisine, next);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Any budget" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any budget</SelectItem>
+                  <SelectItem value="5">Under RM5</SelectItem>
+                  <SelectItem value="10">Under RM10</SelectItem>
+                  <SelectItem value="15">Under RM15</SelectItem>
+                  <SelectItem value="20">Under RM20</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Ingredient match
+              </Label>
+              <Select
+                value={filters.match}
+                onValueChange={(v) => persistFilters({ ...filters, match: v ?? "all" })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Any match" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Show all suitable</SelectItem>
+                  <SelectItem value="only-available">Only available ingredients</SelectItem>
+                  <SelectItem value="allow-1-2">Allow 1–2 missing</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Cooking style
+              </Label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "one-pot", label: "One-pot" },
+                  { id: "minimal-washing", label: "Minimal washing" },
+                  { id: "no-oven", label: "No oven" },
+                  { id: "no-fry", label: "No-fry" },
+                  { id: "quick", label: "Quick" },
+                  { id: "vegetarian", label: "Vegetarian" },
+                  { id: "high-protein", label: "High-protein" },
+                ].map((s) => {
+                  const active = filters.styles.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleStyle(s.id)}
+                      aria-pressed={active}
+                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {ownedEquipment.length > 0 && (
+              <div className="rounded-lg bg-secondary/60 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Using your kitchen
+                </p>
+                <p className="mt-1 text-sm">{ownedEquipment.join(", ")}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t p-4">
+            <Button className="w-full" onClick={() => setFilterOpen(false)}>
+              Done
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* ------------------------------------------------ states */}
       {generating && (
@@ -579,7 +598,7 @@ export default function RecipesPage() {
                 >
                   <button type="button" onClick={() => openRecipe(recipe)} className="group h-full w-full text-left">
                     <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
-                      <div className="relative aspect-[16/9] overflow-hidden">
+                      <div className="relative aspect-[16/9] overflow-hidden" style={{ viewTransitionName: `recipe-${recipe.recipe_name}`.replace(/[^a-zA-Z0-9-]/g, "") }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={recipeImage(recipe.recipe_name)}

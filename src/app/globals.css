@@ -189,3 +189,25 @@
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- */
+/* View transitions — recipe card → detail shared-element morph.    */
+/* The card image and the detail hero share a viewTransitionName, so */
+/* the browser animates one continuous element between pages.       */
+/* ---------------------------------------------------------------- */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.36, 1);
+}
+
+/* Reduced motion: swap instantly. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0.01ms !important;
+  }
+}

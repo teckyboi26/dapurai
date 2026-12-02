@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
 import { Check, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,7 @@ import {
 } from "@/constants";
 import { track } from "@/lib/client/session";
 import { useHydrated } from "@/lib/client/use-hydrated";
+import { ActionButton } from "@/components/motion/action-button";
 
 interface InventoryItem {
   id: string;
@@ -224,8 +226,17 @@ export default function IngredientsPage() {
                 {category} <span className="font-normal">({catItems.length})</span>
               </h2>
               <ul className="flex flex-col divide-y rounded-xl border bg-card">
+                <AnimatePresence initial={false}>
                 {catItems.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 px-3 py-2">
+                  <motion.li
+                    key={item.id}
+                    layout
+                    initial={{ opacity: 0, height: 0, x: -12 }}
+                    animate={{ opacity: 1, height: "auto", x: 0 }}
+                    exit={{ opacity: 0, height: 0, x: 12, transition: { duration: 0.18 } }}
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    className="flex items-center gap-3 overflow-hidden px-3 py-2"
+                  >
                     <Check className="size-4 shrink-0 text-primary" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium capitalize">{item.name}</p>
@@ -249,8 +260,9 @@ export default function IngredientsPage() {
                     >
                       <Trash2 className="size-4" />
                     </Button>
-                  </li>
+                  </motion.li>
                 ))}
+                </AnimatePresence>
               </ul>
             </section>
           ))}
@@ -297,8 +309,9 @@ function AddIngredientDialog({
   const [expiry, setExpiry] = useState("");
   const [open, setOpen] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     if (!name.trim()) return;
+    // Persist first — if anything throws, the form keeps its values.
     onAdd({
       id: crypto.randomUUID(),
       name: name.trim(),
@@ -311,10 +324,6 @@ function AddIngredientDialog({
       expiry_date: expiry || null,
     });
     void track("ingredient_added", { name: name.trim() });
-    setName("");
-    setQuantity("");
-    setExpiry("");
-    setOpen(false);
   };
 
   return (
@@ -403,9 +412,21 @@ function AddIngredientDialog({
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!name.trim()}>
+          <ActionButton
+            onAction={async () => {
+              await submit();
+              // Brief success flash, then close + reset.
+              setName("");
+              setQuantity("");
+              setExpiry("");
+              setTimeout(() => setOpen(false), 550);
+            }}
+            successLabel="Added!"
+            loadingLabel="Adding…"
+            disabled={!name.trim()}
+          >
             Add ingredient
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

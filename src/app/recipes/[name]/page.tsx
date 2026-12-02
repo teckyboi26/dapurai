@@ -20,7 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { motion, AnimatePresence } from "framer-motion";
 import { COST_DISCLAIMER } from "@/constants";
+import { CookingProgressRing } from "@/components/motion/cooking-ring";
 import { recipeImage } from "@/lib/cuisine-images";
 import { track } from "@/lib/client/session";
 import type { Recipe } from "@/validations/recipe";
@@ -138,7 +140,10 @@ export default function RecipeDetailPage({
     <div className="flex flex-col gap-6">
       {/* Editorial hero photograph */}
       <div className="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-2xl">
-        <div className="relative aspect-[16/9] sm:aspect-[21/9]">
+        <div
+          className="relative aspect-[16/9] sm:aspect-[21/9]"
+          style={{ viewTransitionName: `recipe-${(recipeName ?? "").replace(/[^a-zA-Z0-9-]/g, "")}` }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={recipeImage(recipe.recipe_name, 1280, 720)}
@@ -325,13 +330,32 @@ export default function RecipeDetailPage({
                 </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-5">
+                {/* Progress ring — circular completion indicator */}
+                <div className="flex items-center justify-center">
+                  <CookingProgressRing
+                    current={currentStep}
+                    total={recipe.instructions.length}
+                    completed={completedSteps.size}
+                  />
+                </div>
+
+                {/* Current step — slides between steps */}
                 <div className="rounded-xl bg-secondary/60 p-5">
                   <p className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
                     Step {currentStep + 1}
                   </p>
-                  <p className="mt-2 text-lg leading-relaxed">
-                    {recipe.instructions[currentStep]}
-                  </p>
+                  <AnimatePresence mode="wait">
+                    <motion.p
+                      key={currentStep}
+                      initial={{ opacity: 0, x: 24 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -24 }}
+                      transition={{ duration: 0.22, ease: [0.22, 0.8, 0.36, 1] }}
+                      className="mt-2 text-lg leading-relaxed"
+                    >
+                      {recipe.instructions[currentStep]}
+                    </motion.p>
+                  </AnimatePresence>
                 </div>
 
                 <div className="flex items-center justify-between">
