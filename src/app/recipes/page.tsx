@@ -308,7 +308,7 @@ export default function RecipesPage() {
 
         {/* Special modes — clearly OUTSIDE the ring's visual area, in a
             bordered strip so nothing can overlap the rotating cards. */}
-        <div className="mt-3 flex flex-wrap justify-center gap-2 border-t border-border/60 pt-4">
+        <div className="relative z-10 mt-3 flex flex-wrap justify-center gap-2 border-t border-border/60 bg-background pt-4">
           {CUISINE_OPTIONS.filter((c) => ["random", "surprise", "all"].includes(c.id)).map((c) => {
             const active = filters.cuisine === c.id;
             return (
@@ -333,7 +333,7 @@ export default function RecipesPage() {
       </section>
 
       {/* ------------------------------------------------ filter drawer */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-background py-1">
         <Button variant="outline" size="sm" onClick={() => setFilterOpen(true)}>
           <SlidersHorizontal className="size-3.5" data-icon="inline-start" />
           Filters

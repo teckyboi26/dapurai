@@ -165,7 +165,7 @@ export function CircularCuisineExplorer({
       ) : (
       <div
         ref={containerRef}
-        className="relative mx-auto aspect-square w-full max-w-[340px] touch-none"
+        className="relative z-0 mx-auto aspect-square w-full max-w-[340px] touch-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
