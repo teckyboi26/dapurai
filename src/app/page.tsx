@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CUISINE_OPTIONS, APP_NAME } from "@/constants";
 import { heroImage, cuisineImage, foodTextureImage } from "@/lib/cuisine-images";
+import { Reveal } from "@/components/motion/reveal";
+import { Carousel } from "@/components/motion/carousel";
 
 export default function Home() {
   return (
@@ -71,9 +73,10 @@ export default function Home() {
       </section>
 
       {/* ------------------------------------------------ how it works */}
-      <section className="pt-6">
-        <h2 className="mb-5 text-2xl font-semibold tracking-tight">How {APP_NAME} works</h2>
-        <ol className="grid gap-4 sm:grid-cols-3">
+      <Reveal>
+        <section className="pt-6">
+          <h2 className="mb-5 text-2xl font-semibold tracking-tight">How {APP_NAME} works</h2>
+          <ol className="grid gap-4 sm:grid-cols-3">
           {[
             {
               title: "Snap your kitchen",
@@ -98,12 +101,14 @@ export default function Home() {
               </p>
             </li>
           ))}
-        </ol>
-      </section>
+          </ol>
+        </section>
+      </Reveal>
 
       {/* ------------------------------------------------ cuisine discovery */}
-      <section>
-        <div className="mb-5 flex items-end justify-between gap-4">
+      <Reveal>
+        <section>
+          <div className="mb-5 flex items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Cuisines to explore</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -115,18 +120,19 @@ export default function Home() {
             <ArrowRight className="size-4" data-icon="inline-end" />
           </Button>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Scroll-snap carousel: swipe on mobile, arrows + drag on desktop */}
+        <Carousel ariaLabel="Cuisine explorer" itemClassName="w-36 sm:w-44">
           {CUISINE_OPTIONS.filter((c) => !["random", "surprise", "all"].includes(c.id)).map((c) => (
             <Link
               key={c.id}
               href="/recipes"
-              className="group relative overflow-hidden rounded-xl"
+              className="group relative block overflow-hidden rounded-xl"
               aria-label={`Explore ${c.label} recipes`}
             >
-              <div className="relative aspect-[3/4] sm:aspect-[3/2]">
+              <div className="relative aspect-[3/4] sm:aspect-[3/4]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={cuisineImage(c.id, 320, 240)}
+                  src={cuisineImage(c.id, 320, 420)}
                   alt={c.label}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                   loading="lazy"
@@ -138,11 +144,13 @@ export default function Home() {
               </div>
             </Link>
           ))}
-        </div>
+        </Carousel>
       </section>
+      </Reveal>
 
       {/* ------------------------------------------------ waste reduction */}
-      <section className="grid gap-4 sm:grid-cols-2">
+      <Reveal>
+        <section className="grid gap-4 sm:grid-cols-2">
         <Card className="overflow-hidden">
           <div className="relative aspect-[16/9]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -182,7 +190,8 @@ export default function Home() {
             </div>
           </CardContent>
         </Card>
-      </section>
+        </section>
+      </Reveal>
     </div>
   );
 }

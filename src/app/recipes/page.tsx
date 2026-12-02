@@ -24,9 +24,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { COST_DISCLAIMER, CUISINE_OPTIONS, type CuisineOptionId } from "@/constants";
+import {
+  COST_DISCLAIMER,
+  COOKING_TIME_PREFERENCES,
+  CUISINE_OPTIONS,
+  equipmentLabel,
+  type CuisineOptionId,
+} from "@/constants";
 import { cuisineImage, recipeImage } from "@/lib/cuisine-images";
+import { Carousel } from "@/components/motion/carousel";
 import { track } from "@/lib/client/session";
+import { loadPrefs, type KitchenPrefs } from "@/lib/client/preferences";
 import type { Recipe } from "@/validations/recipe";
 
 const RECIPES_KEY = "dapurai:recipes";
@@ -102,12 +110,34 @@ export default function RecipesPage() {
   const router = useRouter();
   const [inventory] = useState<InventoryIngredient[]>(loadInventory);
   const [initial] = useState(loadInitialRecipes);
+  const [kitchenPrefs] = useState<KitchenPrefs>(loadPrefs);
   const [filters, setFilters] = useState<Filters>(loadInitialFilters);
   const [recipes, setRecipes] = useState<Recipe[]>(initial.recipes);
   const [summary, setSummary] = useState(initial.summary);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+
+  // Kitchen equipment → human-readable list sent to the AI.
+  const ownedEquipment = useMemo(
+    () =>
+      [...kitchenPrefs.appliances, ...kitchenPrefs.basic_equipment].map(
+        equipmentLabel
+      ),
+    [kitchenPrefs]
+  );
+
+  // The user's saved time preference pre-fills the time filter (still
+  // changeable per session).
+  const defaultTimeFromPrefs = kitchenPrefs.cooking_time_preference
+    ? String(
+        COOKING_TIME_PREFERENCES.find(
+          (c) => c.id === kitchenPrefs.cooking_time_preference
+        )?.maxMinutes ?? "any"
+      )
+    : "any";
+  const effectiveTimeFilter =
+    filters.time !== "any" ? filters.time : defaultTimeFromPrefs;
 
   const persistFilters = (next: Filters) => {
     setFilters(next);
@@ -120,7 +150,7 @@ export default function RecipesPage() {
 
   // ------------------------------------------------------------------
   // Recipe generation — cuisine changes REGENERATE via the AI, reusing
-  // the confirmed inventory. No re-upload ever happens.
+  // the confirmed inventory + kitchen equipment. No re-upload ever.
   // ------------------------------------------------------------------
   const generate = useCallback(
     async (cuisine: CuisineOptionId, currentFilters: Filters) => {
@@ -139,8 +169,10 @@ export default function RecipesPage() {
             })),
             cuisine,
             servings: 2,
+            equipment: ownedEquipment,
             budget_rm: currentFilters.budget !== "any" ? Number(currentFilters.budget) : null,
-            max_total_time_minutes: currentFilters.time !== "any" ? Number(currentFilters.time) : null,
+            max_total_time_minutes:
+              effectiveTimeFilter !== "any" ? Number(effectiveTimeFilter) : null,
             cooking_styles: currentFilters.styles,
             max_missing_ingredients:
               currentFilters.match === "only-available"
@@ -164,7 +196,7 @@ export default function RecipesPage() {
         setGenerating(false);
       }
     },
-    [inventory]
+    [inventory, ownedEquipment, effectiveTimeFilter]
   );
 
   const selectCuisine = (id: CuisineOptionId) => {
@@ -220,14 +252,20 @@ export default function RecipesPage() {
       {/* ------------------------------------------------ header */}
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          What are you craving today?
+          What can you cook today?
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Discover meals you can make with what&apos;s already in your kitchen.
           {hasInventory && (
             <span className="font-medium text-foreground">
               {" "}
-              {inventory.length} ingredients ready.
+              {inventory.length} ingredients
+            </span>
+          )}
+          {ownedEquipment.length > 0 && (
+            <span className="font-medium text-foreground">
+              {" "}
+              · {ownedEquipment.length} kitchen items ready.
             </span>
           )}
         </p>
@@ -245,7 +283,55 @@ export default function RecipesPage() {
             </Link>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {/* Mobile: swipeable carousel; ≥sm: grid */}
+        <div className="md:hidden">
+          <Carousel ariaLabel="Cuisine selector" itemClassName="w-40">
+            {CUISINE_OPTIONS.map((c) => {
+              const selected = filters.cuisine === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => selectCuisine(c.id)}
+                  disabled={generating}
+                  aria-pressed={selected}
+                  className={`group relative block w-full overflow-hidden rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${
+                    selected ? "ring-2 ring-primary" : "ring-1 ring-border hover:ring-primary/40"
+                  }`}
+                >
+                  <div className="relative aspect-[3/2]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={cuisineImage(c.id, 320, 220)}
+                      alt={c.label}
+                      className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                        selected ? "opacity-100" : "opacity-90"
+                      }`}
+                      loading="lazy"
+                    />
+                    <div
+                      className={`absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent transition-opacity ${
+                        selected ? "opacity-100" : "opacity-80"
+                      }`}
+                    />
+                    <div className="absolute inset-x-0 bottom-0 p-2.5">
+                      <p className="text-sm font-semibold text-white">{c.label}</p>
+                      <p className="mt-0.5 line-clamp-2 text-[0.65rem] leading-tight text-white/75">
+                        {c.description}
+                      </p>
+                    </div>
+                    {selected && (
+                      <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <Sparkles className="size-3" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </Carousel>
+        </div>
+        <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5">
           {CUISINE_OPTIONS.map((c) => {
             const selected = filters.cuisine === c.id;
             return (
@@ -292,7 +378,7 @@ export default function RecipesPage() {
         </div>
       </section>
 
-      {/* ------------------------------------------------ filter bar */}
+      {/* ------------------------------------------------ filter bar (desktop grid end) */}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => setShowFilters((v) => !v)}>
           <SlidersHorizontal className="size-3.5" data-icon="inline-start" />
@@ -311,18 +397,22 @@ export default function RecipesPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Select
               value={filters.time}
-              onValueChange={(v) => persistFilters({ ...filters, time: v ?? "any" })}
+              onValueChange={(v) => {
+                const next = { ...filters, time: v ?? "any" };
+                persistFilters(next);
+                if (hasInventory) void generate(next.cuisine, next);
+              }}
             >
-              <SelectTrigger size="sm" className="w-36">
+              <SelectTrigger size="sm" className="w-40">
                 <SelectValue placeholder="Any time" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="any">Any time</SelectItem>
-                <SelectItem value="10">Under 10 min</SelectItem>
-                <SelectItem value="15">Under 15 min</SelectItem>
-                <SelectItem value="30">Under 30 min</SelectItem>
-                <SelectItem value="45">Under 45 min</SelectItem>
-                <SelectItem value="60">Under 60 min</SelectItem>
+                {COOKING_TIME_PREFERENCES.map((c) => (
+                  <SelectItem key={c.id} value={String(c.maxMinutes)}>
+                    {c.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -508,7 +598,11 @@ export default function RecipesPage() {
                         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                           <span className="flex items-center gap-1">
                             <Clock3 className="size-3.5" />
-                            {recipe.preparation_time_minutes + recipe.cooking_time_minutes} min
+                            {recipe.preparation_time_minutes}m prep ·{" "}
+                            {recipe.cooking_time_minutes}m cook ·{" "}
+                            <span className="font-medium text-foreground">
+                              {recipe.preparation_time_minutes + recipe.cooking_time_minutes} min total
+                            </span>
                           </span>
                           <span className="flex items-center gap-1">
                             <ChefHat className="size-3.5" />
@@ -521,6 +615,16 @@ export default function RecipesPage() {
                               : `~RM${recipe.estimated_cost_rm.toFixed(2)} to buy`}
                           </span>
                         </div>
+                        {recipe.required_appliances?.length > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Uses: {recipe.required_appliances.join(", ")}
+                          </p>
+                        )}
+                        {recipe.appliance_note && (
+                          <p className="rounded-md bg-accent/60 px-2 py-1.5 text-xs text-accent-foreground">
+                            {recipe.appliance_note}
+                          </p>
+                        )}
                         {recipe.missing_ingredients.length > 0 && (
                           <p className="text-xs text-muted-foreground">
                             Missing: {recipe.missing_ingredients.map((m) => m.name).join(", ")}

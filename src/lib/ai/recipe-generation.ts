@@ -31,7 +31,28 @@ IBAN CUISINE — special care:
 UNIVERSAL INGREDIENTS:
 Ingredients are not cuisine-bound. Eggs, rice, garlic, onion, soy sauce,
 spinach etc. can become Chinese, Malay, Indian, Iban, Western or Italian
-dishes through technique and seasoning. Work with whatever the user has.`;
+dishes through technique and seasoning. Work with whatever the user has.
+
+EQUIPMENT INTELLIGENCE:
+The user lists the appliances and kitchen equipment they own (rice cooker,
+air fryer, wok, frying pan, oven...).
+- STRONGLY prefer recipes cookable with what they own.
+- Do NOT recommend a recipe that requires an oven if they don't own one.
+- EXCEPTION: if a specialised appliance is missing but a practical
+  alternative exists (e.g. steaming in a wok instead of a steamer; pan-frying
+  instead of an air fryer), you MAY include the recipe, but set
+  required_appliances to what the user DOES have, and explain the
+  alternative method in appliance_note (e.g. "No steamer: use a heatproof
+  plate over simmering water in the wok").
+- required_appliances lists only appliances from the user's own list that
+  this recipe actually uses. Never invent appliances they don't own.
+- equipment lists the basic tools used (pan, pot, knife...).
+
+TIME HONESTY:
+preparation_time_minutes + cooking_time_minutes must reflect the real total
+for the stated servings and steps. Never label a recipe "15 minutes" if its
+instructions realistically need longer. If a time limit is given, only
+recommend recipes that genuinely fit within it.`;
 
 const SYSTEM_INSTRUCTION = `You are DapurAI, a Malaysian home-cooking expert with deep knowledge of Chinese, Malay, Indian, Iban/Dayak, Western and Italian culinary traditions.
 You recommend realistic home recipes based on ingredients the user already has.
@@ -107,13 +128,17 @@ function buildUserPrompt(request: RecipeRequest): string {
     lines.push(`\nPreferred cooking effort: ${effort}`);
   }
   if (request.max_total_time_minutes) {
-    lines.push(`\nMaximum total time (prep + cooking): ${request.max_total_time_minutes} minutes`);
+    lines.push(
+      `\nMaximum total time (prep + cooking): ${request.max_total_time_minutes} minutes — this is a HARD limit; every recipe's prep + cooking must fit within it.`
+    );
   }
   if (request.budget_rm !== null) {
     lines.push(`\nBudget for additional purchases: RM${request.budget_rm}`);
   }
   if (request.equipment.length > 0) {
-    lines.push(`\nMy cooking equipment: ${request.equipment.join(", ")}`);
+    lines.push(
+      `\nMy kitchen (appliances + equipment I own): ${request.equipment.join(", ")}.\nOnly recommend recipes cookable with these. If a needed appliance is missing but a practical alternative exists, explain it in appliance_note.`
+    );
   }
   if (styleList) {
     lines.push(`\nCooking style constraints: ${styleList}`);
@@ -208,6 +233,9 @@ function normaliseRecipes(input: unknown): unknown {
     if (out.available_ingredients === undefined) out.available_ingredients = [];
     if (out.cuisine_style === undefined) out.cuisine_style = "";
     if (out.difficulty === undefined) out.difficulty = "Easy";
+    if (out.required_appliances === undefined) out.required_appliances = [];
+    if (out.appliance_note === undefined) out.appliance_note = "";
+    if (out.appliance_note === null) out.appliance_note = "";
 
     return out;
   });

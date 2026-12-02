@@ -84,6 +84,20 @@ export const recipeSchema = z.object({
     .max(30),
   tips: z.array(z.string().min(1).max(300)).max(10).default([]),
   equipment: z.array(z.string().min(1).max(60)).max(15).default([]),
+  /** Appliances the recipe genuinely needs (subset of the user's list). */
+  required_appliances: z
+    .array(z.string().min(1).max(60))
+    .max(10)
+    .default([])
+    .describe("Appliances from the user's kitchen that this recipe actually uses"),
+  /** When an essential appliance is missing, the practical alternative. */
+  appliance_note: z
+    .string()
+    .max(300)
+    .nullable()
+    .transform((s) => s ?? "")
+    .default("")
+    .describe("Alternative method if a specialised appliance is unavailable"),
   ingredient_match_percentage: z.number().int().min(0).max(100),
 });
 

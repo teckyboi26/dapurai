@@ -163,6 +163,79 @@ export async function saveRecipes(
   return { stored: rows.length };
 }
 
+// ---------------------------------------------------------------------------
+// KITCHEN PREFERENCES — appliances, basic equipment, cooking time.
+// Anonymous-first: profile_id is a client-generated stable UUID.
+// ---------------------------------------------------------------------------
+
+export interface KitchenPreferences {
+  appliances: string[];
+  basic_equipment: string[];
+  cooking_time_preference: string | null;
+}
+
+/** Ensure a profile row exists for the anonymous id (idempotent). */
+async function ensureProfile(profileId: string): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  const supabase = getSupabase();
+  const { data } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", profileId)
+    .maybeSingle();
+  if (!data) {
+    await supabase.from("profiles").insert({ id: profileId, display_name: "Guest" });
+  }
+}
+
+export async function saveKitchenPreferences(
+  profileId: string,
+  prefs: KitchenPreferences
+): Promise<{ stored: boolean }> {
+  if (!isSupabaseConfigured()) return { stored: false };
+  try {
+    await ensureProfile(profileId);
+    const supabase = getSupabase();
+    // Upsert on profile_id — edit-in-place, never duplicates.
+    const { error } = await supabase.from("kitchen_preferences").upsert(
+      {
+        profile_id: profileId,
+        appliances: prefs.appliances,
+        basic_equipment: prefs.basic_equipment,
+        cooking_time_preference: prefs.cooking_time_preference,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "profile_id" }
+    );
+    if (error) {
+      console.error("kitchen_preferences upsert failed:", error.message);
+      return { stored: false };
+    }
+    return { stored: true };
+  } catch (err) {
+    console.error("kitchen_preferences upsert error:", err);
+    return { stored: false };
+  }
+}
+
+export async function getKitchenPreferences(
+  profileId: string
+): Promise<KitchenPreferences | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("kitchen_preferences")
+    .select("appliances, basic_equipment, cooking_time_preference")
+    .eq("profile_id", profileId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return {
+    appliances: (data.appliances ?? []) as string[],
+    basic_equipment: (data.basic_equipment ?? []) as string[],
+    cooking_time_preference: (data.cooking_time_preference ?? null) as string | null,
+  };
+}
+
 export interface ActivitySummary {
   total_scans: number;
   total_ingredients_detected: number;

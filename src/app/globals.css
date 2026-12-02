@@ -49,73 +49,82 @@
 }
 
 :root {
-  /* DapurAI palette: deep forest green, warm cream, sage accent, off-white, charcoal */
-  --background: oklch(0.98 0.01 95);          /* warm off-white */
-  --foreground: oklch(0.22 0.01 130);          /* dark charcoal with green hint */
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.01 130);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.01 130);
-  --primary: oklch(0.36 0.09 150);             /* deep forest green */
-  --primary-foreground: oklch(0.98 0.01 95);
-  --secondary: oklch(0.94 0.03 90);            /* warm cream */
-  --secondary-foreground: oklch(0.30 0.05 150);
-  --muted: oklch(0.95 0.012 95);
-  --muted-foreground: oklch(0.50 0.01 130);
-  --accent: oklch(0.90 0.06 125);              /* restrained sage */
-  --accent-foreground: oklch(0.24 0.06 150);
+  /* DapurAI 50/40/10 colour system:
+     - Warm Cream (#F7F1E7)  ~50% — background, breathing space
+     - Deep Aubergine (#49334F) ~40% — navigation, typography, key surfaces
+     - Tomato Orange (#E87545) ~10% — primary actions, highlights, active states
+     Neutral variations derived for borders/surfaces. */
+  --cream: #f7f1e7;
+  --aubergine: #49334f;
+  --tomato: #e87545;
+
+  --background: #f7f1e7;                        /* warm cream */
+  --foreground: #49334f;                        /* deep aubergine text */
+  --card: #ffffff;
+  --card-foreground: #49334f;
+  --popover: #ffffff;
+  --popover-foreground: #49334f;
+  --primary: #e87545;                           /* tomato orange — actions */
+  --primary-foreground: #fdf9f3;
+  --secondary: #efe8da;                         /* deepened cream surface */
+  --secondary-foreground: #49334f;
+  --muted: #f0ebe0;
+  --muted-foreground: #8a7f8f;                  /* aubergine-tinted grey */
+  --accent: #f5d9c9;                            /* pale tomato tint */
+  --accent-foreground: #7a3c1c;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.90 0.01 100);
-  --input: oklch(0.90 0.01 100);
-  --ring: oklch(0.60 0.12 140);
-  --chart-1: oklch(0.36 0.09 150);
-  --chart-2: oklch(0.75 0.16 125);
-  --chart-3: oklch(0.88 0.08 90);
-  --chart-4: oklch(0.94 0.03 90);
-  --chart-5: oklch(0.30 0.05 150);
+  --border: #e3dccd;
+  --input: #e3dccd;
+  --ring: #e87545;
+  --chart-1: #e87545;
+  --chart-2: #49334f;
+  --chart-3: #b9a4bd;
+  --chart-4: #efe8da;
+  --chart-5: #8a7f8f;
   --radius: 0.75rem;
-  --sidebar: oklch(0.97 0.01 95);
-  --sidebar-foreground: oklch(0.22 0.01 130);
-  --sidebar-primary: oklch(0.36 0.09 150);
-  --sidebar-primary-foreground: oklch(0.98 0.01 95);
-  --sidebar-accent: oklch(0.94 0.03 90);
-  --sidebar-accent-foreground: oklch(0.30 0.05 150);
-  --sidebar-border: oklch(0.90 0.01 100);
-  --sidebar-ring: oklch(0.60 0.12 140);
+  --sidebar: #f7f1e7;
+  --sidebar-foreground: #49334f;
+  --sidebar-primary: #e87545;
+  --sidebar-primary-foreground: #fdf9f3;
+  --sidebar-accent: #efe8da;
+  --sidebar-accent-foreground: #49334f;
+  --sidebar-border: #e3dccd;
+  --sidebar-ring: #e87545;
 }
 
 .dark {
-  --background: oklch(0.18 0.01 140);
-  --foreground: oklch(0.95 0.01 95);
-  --card: oklch(0.22 0.01 140);
-  --card-foreground: oklch(0.30 0.05 150);
-  --popover: oklch(0.22 0.01 140);
-  --popover-foreground: oklch(0.95 0.01 95);
-  --primary: oklch(0.72 0.14 140);
-  --primary-foreground: oklch(0.15 0.02 140);
-  --secondary: oklch(0.28 0.03 100);
-  --secondary-foreground: oklch(0.92 0.02 95);
-  --muted: oklch(0.26 0.01 140);
-  --muted-foreground: oklch(0.68 0.01 120);
-  --accent: oklch(0.75 0.16 125);
-  --accent-foreground: oklch(0.18 0.03 140);
+  /* Dark mode: cream and aubergine trade places; tomato stays the accent. */
+  --background: #2e2233;                        /* deep aubergine, lifted */
+  --foreground: #f2e9df;                        /* cream text */
+  --card: #382a3e;
+  --card-foreground: #f2e9df;
+  --popover: #382a3e;
+  --popover-foreground: #f2e9df;
+  --primary: #e87545;
+  --primary-foreground: #fdf9f3;
+  --secondary: #453449;
+  --secondary-foreground: #e9def0;
+  --muted: #3d2e42;
+  --muted-foreground: #b3a6b8;
+  --accent: #4a3440;
+  --accent-foreground: #f5b899;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.95 0.01 95 / 12%);
-  --input: oklch(0.95 0.01 95 / 16%);
-  --ring: oklch(0.70 0.12 140);
-  --chart-1: oklch(0.72 0.14 140);
-  --chart-2: oklch(0.75 0.16 125);
-  --chart-3: oklch(0.88 0.08 90);
-  --chart-4: oklch(0.94 0.03 90);
-  --chart-5: oklch(0.30 0.05 150);
-  --sidebar: oklch(0.22 0.01 140);
-  --sidebar-foreground: oklch(0.95 0.01 95);
-  --sidebar-primary: oklch(0.72 0.14 140);
-  --sidebar-primary-foreground: oklch(0.15 0.02 140);
-  --sidebar-accent: oklch(0.28 0.03 100);
-  --sidebar-accent-foreground: oklch(0.92 0.02 95);
-  --sidebar-border: oklch(0.95 0.01 95 / 12%);
-  --sidebar-ring: oklch(0.70 0.12 140);
+  --border: rgba(247, 241, 231, 0.14);
+  --input: rgba(247, 241, 231, 0.18);
+  --ring: #e87545;
+  --chart-1: #e87545;
+  --chart-2: #b9a4bd;
+  --chart-3: #8a7f8f;
+  --chart-4: #453449;
+  --chart-5: #f2e9df;
+  --sidebar: #382a3e;
+  --sidebar-foreground: #f2e9df;
+  --sidebar-primary: #e87545;
+  --sidebar-primary-foreground: #fdf9f3;
+  --sidebar-accent: #453449;
+  --sidebar-accent-foreground: #e9def0;
+  --sidebar-border: rgba(247, 241, 231, 0.14);
+  --sidebar-ring: #e87545;
 }
 
 @layer base {
@@ -131,13 +140,13 @@
 }
 
 /* ---------------------------------------------------------------- */
-/* Motion: refined, brief-compliant animations                      */
+/* Motion: refined animations (200–500ms, reduced-motion respected) */
 /* ---------------------------------------------------------------- */
 
 @keyframes dapurai-rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -145,29 +154,38 @@
   }
 }
 
-@keyframes dapurai-scan-sweep {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(100%);
-  }
-}
-
 @layer utilities {
   /* Staggered entrance for cards/lists (recipe grid, ingredient list). */
   .animate-rise {
-    animation: dapurai-rise 260ms cubic-bezier(0.22, 0.8, 0.36, 1) both;
-  }
-  .animate-scan-sweep {
-    animation: dapurai-scan-sweep 1.4s ease-in-out infinite;
+    animation: dapurai-rise 300ms cubic-bezier(0.22, 0.8, 0.36, 1) both;
   }
 }
 
-/* Reduced motion: zero-out custom animations (brief §7). */
+/* Reduced motion: zero-out custom animations. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise,
-  .animate-scan-sweep {
+  .animate-rise {
     animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Scroll-driven fade-up sections (used with the Reveal component)  */
+/* ---------------------------------------------------------------- */
+.reveal-section {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 400ms cubic-bezier(0.22, 0.8, 0.36, 1),
+    transform 400ms cubic-bezier(0.22, 0.8, 0.36, 1);
+}
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-section {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }

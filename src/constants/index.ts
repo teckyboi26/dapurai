@@ -133,6 +133,71 @@ export const TIME_OPTIONS = [10, 15, 30, 45, 60] as const; // minutes
 
 export const BUDGET_OPTIONS = [5, 10, 15, 20] as const; // RM
 
+// ---------------------------------------------------------------------------
+// COOKING TIME PREFERENCES — banded duration options with AI-facing hints.
+// Distinct from TIME_OPTIONS (recipe-generation caps): these are the
+// user-preference bands shown in profile + discovery.
+// ---------------------------------------------------------------------------
+export const COOKING_TIME_PREFERENCES = [
+  { id: "under-10", label: "Under 10 minutes", maxMinutes: 10 },
+  { id: "10-15", label: "10–15 minutes", maxMinutes: 15 },
+  { id: "15-30", label: "15–30 minutes", maxMinutes: 30 },
+  { id: "30-45", label: "30–45 minutes", maxMinutes: 45 },
+  { id: "45-60", label: "45–60 minutes", maxMinutes: 60 },
+  { id: "60-plus", label: "More than 60 minutes", maxMinutes: 240 },
+] as const;
+export type CookingTimePreferenceId =
+  (typeof COOKING_TIME_PREFERENCES)[number]["id"];
+
+export function cookingTimePreference(id: string) {
+  return COOKING_TIME_PREFERENCES.find((c) => c.id === id);
+}
+
+// ---------------------------------------------------------------------------
+// MY KITCHEN EQUIPMENT — appliances and basic tools users can own.
+// The list is a starter set: users can add custom items (id "custom:<name>").
+// ---------------------------------------------------------------------------
+export const APPLIANCES = [
+  { id: "rice-cooker", label: "Rice cooker" },
+  { id: "air-fryer", label: "Air fryer" },
+  { id: "microwave", label: "Microwave" },
+  { id: "oven", label: "Conventional oven" },
+  { id: "toaster-oven", label: "Toaster oven" },
+  { id: "blender", label: "Blender" },
+  { id: "food-processor", label: "Food processor" },
+  { id: "pressure-cooker", label: "Pressure cooker" },
+  { id: "slow-cooker", label: "Slow cooker" },
+  { id: "electric-kettle", label: "Electric kettle" },
+  { id: "steamer", label: "Steamer" },
+  { id: "electric-grill", label: "Electric grill" },
+  { id: "induction-cooker", label: "Induction cooker" },
+] as const;
+export type ApplianceId = (typeof APPLIANCES)[number]["id"];
+
+export const BASIC_EQUIPMENT = [
+  { id: "frying-pan", label: "Frying pan" },
+  { id: "saucepan", label: "Saucepan" },
+  { id: "cooking-pot", label: "Cooking pot" },
+  { id: "wok", label: "Wok" },
+  { id: "knife", label: "Knife" },
+  { id: "chopping-board", label: "Chopping board" },
+  { id: "mixing-bowl", label: "Mixing bowl" },
+  { id: "measuring-cup", label: "Measuring cup" },
+  { id: "steamer-basket", label: "Steamer basket" },
+  { id: "baking-tray", label: "Baking tray" },
+] as const;
+export type BasicEquipmentId = (typeof BASIC_EQUIPMENT)[number]["id"];
+
+/** All known equipment labels, id → label (incl. lookups for custom ids). */
+export function equipmentLabel(id: string): string {
+  const appliance = APPLIANCES.find((a) => a.id === id);
+  if (appliance) return appliance.label;
+  const basic = BASIC_EQUIPMENT.find((b) => b.id === id);
+  if (basic) return basic.label;
+  if (id.startsWith("custom:")) return id.slice(7);
+  return id;
+}
+
 export const MATCH_FILTERS = [
   { id: "all", label: "Show all suitable", maxMissing: 99 },
   { id: "only-available", label: "Use only available ingredients", maxMissing: 0 },
