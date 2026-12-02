@@ -9,37 +9,37 @@ import { Carousel } from "@/components/motion/carousel";
 
 export default function Home() {
   return (
-    <div className="flex flex-col gap-16">
-      {/* ------------------------------------------------ hero: editorial split */}
-      <section className="grid items-center gap-8 pt-8 lg:grid-cols-2 lg:gap-14">
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <Sparkles className="size-4" />
+    <div className="flex flex-col gap-8">
+      {/* ------------------------------------------------ hero: compact split */}
+      <section className="grid items-center gap-6 pt-2 lg:grid-cols-2 lg:gap-10">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-primary">
+            <Sparkles className="size-3.5" />
             AI kitchen assistant for Malaysian homes
           </div>
-          <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight text-balance sm:text-5xl lg:text-6xl">
+          <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight text-balance sm:text-4xl lg:text-5xl">
             Your kitchen has more possibilities than you think.
           </h1>
-          <p className="max-w-md text-lg leading-relaxed text-muted-foreground">
+          <p className="max-w-md text-base leading-relaxed text-muted-foreground">
             Discover delicious meals using ingredients you already have.
           </p>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <Button
               size="lg"
-              className="h-12 px-6 text-base font-semibold"
+              className="h-11 px-5 text-[0.95rem] font-semibold"
               render={<Link href="/kitchen/scanner" />}
             >
-              <Camera className="size-5" data-icon="inline-start" />
+              <Camera className="size-4.5" data-icon="inline-start" />
               Scan My Kitchen
             </Button>
             <Button
               size="lg"
               variant="outline"
-              className="h-12 px-6 text-base"
+              className="h-11 px-5 text-[0.95rem]"
               render={<Link href="/recipes" />}
             >
               Explore Recipes
-              <ArrowRight className="size-5" data-icon="inline-end" />
+              <ArrowRight className="size-4.5" data-icon="inline-end" />
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -51,14 +51,14 @@ export default function Home() {
           <div className="overflow-hidden rounded-2xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={heroImage()}
+              src={heroImage(960, 900)}
               alt="Home cooking with fresh ingredients"
-              className="aspect-[4/5] w-full object-cover sm:aspect-[4/3] lg:aspect-[4/5]"
+              className="aspect-[4/3] w-full object-cover lg:aspect-[4/5]"
             />
           </div>
-          <div className="absolute -bottom-5 left-4 right-4 rounded-xl border bg-card/95 p-4 shadow-sm backdrop-blur sm:left-8 sm:right-8">
-            <div className="flex items-center gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="absolute -bottom-4 left-4 right-4 rounded-xl border bg-card/95 p-3 shadow-sm backdrop-blur sm:left-6 sm:right-6">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Leaf className="size-4" />
               </span>
               <div className="min-w-0">
@@ -74,9 +74,9 @@ export default function Home() {
 
       {/* ------------------------------------------------ how it works */}
       <Reveal>
-        <section className="pt-6">
-          <h2 className="mb-5 text-2xl font-semibold tracking-tight">How {APP_NAME} works</h2>
-          <ol className="grid gap-4 sm:grid-cols-3">
+        <section>
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">How {APP_NAME} works</h2>
+          <ol className="grid gap-3 sm:grid-cols-3">
           {[
             {
               title: "Snap your kitchen",
@@ -91,12 +91,12 @@ export default function Home() {
               text: "Chinese, Malay, Indian, Iban, Western, Italian — recipes adapted to what you actually have.",
             },
           ].map((step, i) => (
-            <li key={step.title} className="rounded-xl border bg-card p-5">
+            <li key={step.title} className="rounded-xl border bg-card p-4">
               <p className="text-xs font-semibold tracking-widest text-primary">
                 STEP {i + 1}
               </p>
-              <p className="mt-2 font-medium">{step.title}</p>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 text-sm font-medium">{step.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {step.text}
               </p>
             </li>
@@ -108,9 +108,9 @@ export default function Home() {
       {/* ------------------------------------------------ cuisine discovery */}
       <Reveal>
         <section>
-          <div className="mb-5 flex items-end justify-between gap-4">
+          <div className="mb-3 flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Cuisines to explore</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Cuisines to explore</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               The same ingredients, six culinary traditions.
             </p>

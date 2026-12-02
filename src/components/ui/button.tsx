@@ -1,4 +1,5 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import Link from "next/link"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
@@ -43,12 +44,23 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  render,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // When `render` provides a non-button element (e.g. next/link's <a>),
+  // tell Base UI it is not a native button so it applies the correct
+  // semantics instead of erroring. Explicit `nativeButton` from the
+  // caller always wins.
+  const renderType = (render as React.ReactElement | undefined)?.type;
+  const renderedIsLink = renderType === "a" || renderType === Link;
+  const nativeButton = props.nativeButton ?? (renderedIsLink ? false : undefined);
+
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      render={render}
+      nativeButton={nativeButton}
       {...props}
     />
   )

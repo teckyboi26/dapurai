@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Plus, ShoppingCart, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { COST_DISCLAIMER } from "@/constants";
 import { track } from "@/lib/client/session";
+import { useHydrated } from "@/lib/client/use-hydrated";
 
 const SHOPPING_KEY = "dapurai:shopping-list";
 
@@ -20,14 +21,18 @@ interface ShoppingItem {
 }
 
 export default function ShoppingPage() {
-  const [items, setItems] = useState<ShoppingItem[]>(() => {
-    if (typeof window === "undefined") return [];
+  const hydrated = useHydrated();
+  const [items, setItems] = useState<ShoppingItem[]>([]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
-      return JSON.parse(localStorage.getItem(SHOPPING_KEY) ?? "[]") as ShoppingItem[];
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time post-hydration storage load
+      setItems(JSON.parse(localStorage.getItem(SHOPPING_KEY) ?? "[]") as ShoppingItem[]);
     } catch {
-      return [];
+      // corrupt storage
     }
-  });
+  }, [hydrated]);
   const [newName, setNewName] = useState("");
 
   const persist = (next: ShoppingItem[]) => {
@@ -76,9 +81,9 @@ export default function ShoppingPage() {
   const hasPrices = remaining.some((i) => i.estimated_price_rm !== null);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Shopping List</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Shopping List</h1>
         <p className="text-sm text-muted-foreground">
           Only buy what your recipes actually need.
         </p>

@@ -329,7 +329,7 @@ export default function ScannerPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Scan My Kitchen</h1>
         <p className="mt-1 max-w-lg text-sm leading-relaxed text-muted-foreground">
@@ -340,7 +340,7 @@ export default function ScannerPage() {
 
       {/* Upload area — always available for adding more photos */}
       <div
-        className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/40 p-8 text-center transition-colors hover:border-primary/50 hover:bg-muted/60"
+        className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-muted/40 p-5 text-center transition-colors hover:border-primary/50 hover:bg-muted/60"
         onClick={() => fileInputRef.current?.click()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -348,7 +348,7 @@ export default function ScannerPage() {
           void addFiles(e.dataTransfer.files);
         }}
       >
-        <Camera className="size-8 text-muted-foreground" />
+        <Camera className="size-6 text-muted-foreground" />
         <p className="text-sm font-medium">
           {photos.length === 0 ? "Take a photo or upload" : "Add more photos"}
         </p>

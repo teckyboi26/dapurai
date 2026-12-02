@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Blender,
@@ -28,7 +28,8 @@ import {
   BASIC_EQUIPMENT,
   COOKING_TIME_PREFERENCES,
 } from "@/constants";
-import { loadPrefs, savePrefs, type KitchenPrefs } from "@/lib/client/preferences";
+import { loadPrefs, savePrefs, type KitchenPrefs, EMPTY_PREFS } from "@/lib/client/preferences";
+import { useHydrated } from "@/lib/client/use-hydrated";
 import { track } from "@/lib/client/session";
 
 /** Lucide icon per appliance — fallback Cable for anything unmapped. */
@@ -62,7 +63,14 @@ const EQUIPMENT_ICONS: Record<string, React.ComponentType<{ className?: string }
 };
 
 export default function ProfilePage() {
-  const [prefs, setPrefs] = useState<KitchenPrefs>(loadPrefs);
+  const hydrated = useHydrated();
+  const [prefs, setPrefs] = useState<KitchenPrefs>(EMPTY_PREFS);
+
+   
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time post-hydration storage load
+    if (hydrated) setPrefs(loadPrefs());
+  }, [hydrated]);
   const [customName, setCustomName] = useState("");
   const [saved, setSaved] = useState(false);
 
@@ -108,14 +116,14 @@ export default function ProfilePage() {
   const selectedCount = prefs.appliances.length + prefs.basic_equipment.length;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       {/* Header */}
       <div className="flex items-start gap-4">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground">
           <UserRound className="size-6" strokeWidth={2} />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">My Cooking Profile</h1>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">My Cooking Profile</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Tell DapurAI what&apos;s in your kitchen — equipment and time — and
             recipes adapt to what you actually own.

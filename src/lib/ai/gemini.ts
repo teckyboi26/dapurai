@@ -126,6 +126,7 @@ async function callGemini(
   const models = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
   let lastError: GeminiError | null = null;
   let anyCapacity = false;
+  let anyQuota = false;
 
   for (const candidateModel of models) {
     // Retry the same model with backoff on capacity errors before
@@ -150,14 +151,29 @@ async function callGemini(
           lastError = err;
           break;
         }
-        // quota/schema/config/network/unknown: surface immediately —
-        // quota exhaustion cannot be retried away, and the others carry
-        // real information the caller needs.
+        if (err.code === "quota") {
+          // Per-model daily quota is exhausted — this model cannot serve
+          // today, but OTHER models have separate quotas: fall through
+          // to the next model immediately (no pointless retries here).
+          anyQuota = true;
+          lastError = err;
+          break;
+        }
+        // schema/config/network/unknown: surface immediately — these
+        // carry real information the caller needs.
         throw err;
       }
     }
   }
 
+  // Every model in the chain is quota-exhausted: honest message.
+  if (lastError && anyQuota) {
+    throw new GeminiError(
+      "The AI service's daily quota has been used up. Please try again tomorrow or ask the owner to upgrade the API plan.",
+      429,
+      "quota"
+    );
+  }
   if (lastError) throw lastError;
   throw new GeminiError(
     anyCapacity

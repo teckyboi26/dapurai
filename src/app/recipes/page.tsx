@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -34,7 +34,8 @@ import {
 import { cuisineImage, recipeImage } from "@/lib/cuisine-images";
 import { Carousel } from "@/components/motion/carousel";
 import { track } from "@/lib/client/session";
-import { loadPrefs, type KitchenPrefs } from "@/lib/client/preferences";
+import { loadPrefs, type KitchenPrefs, EMPTY_PREFS } from "@/lib/client/preferences";
+import { useHydrated } from "@/lib/client/use-hydrated";
 import type { Recipe } from "@/validations/recipe";
 
 const RECIPES_KEY = "dapurai:recipes";
@@ -108,10 +109,21 @@ function loadInitialFilters(): Filters {
 
 export default function RecipesPage() {
   const router = useRouter();
-  const [inventory] = useState<InventoryIngredient[]>(loadInventory);
-  const [initial] = useState(loadInitialRecipes);
-  const [kitchenPrefs] = useState<KitchenPrefs>(loadPrefs);
-  const [filters, setFilters] = useState<Filters>(loadInitialFilters);
+  const hydrated = useHydrated();
+  // SSR-consistent defaults during hydration; storage values after mount.
+  const [inventory, setInventory] = useState<InventoryIngredient[]>([]);
+  const [initial, setInitial] = useState<{ recipes: Recipe[]; summary: string }>({ recipes: [], summary: "" });
+  const [kitchenPrefs, setKitchenPrefs] = useState<KitchenPrefs>(EMPTY_PREFS);
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time post-hydration storage load
+    setInventory(loadInventory());
+    setInitial(loadInitialRecipes());
+    setKitchenPrefs(loadPrefs());
+    setFilters(loadInitialFilters());
+  }, [hydrated]);
   const [recipes, setRecipes] = useState<Recipe[]>(initial.recipes);
   const [summary, setSummary] = useState(initial.summary);
   const [generating, setGenerating] = useState(false);
@@ -248,10 +260,10 @@ export default function RecipesPage() {
   const hasInventory = inventory.length > 0;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       {/* ------------------------------------------------ header */}
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
+        <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
           What can you cook today?
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -555,7 +567,7 @@ export default function RecipesPage() {
       {!generating && recipes.length > 0 && (
         <>
           {summary && <p className="animate-rise text-sm text-muted-foreground">{summary}</p>}
-          <motion.ul layout className="grid gap-5 sm:grid-cols-2">
+          <motion.ul layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <AnimatePresence mode="popLayout">
               {visible.map((recipe, idx) => (
                 <motion.li
@@ -567,7 +579,7 @@ export default function RecipesPage() {
                 >
                   <button type="button" onClick={() => openRecipe(recipe)} className="group h-full w-full text-left">
                     <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
-                      <div className="relative aspect-[16/10] overflow-hidden">
+                      <div className="relative aspect-[16/9] overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={recipeImage(recipe.recipe_name)}

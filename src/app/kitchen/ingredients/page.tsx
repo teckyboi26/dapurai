@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Loader2, Plus, Trash2 } from "lucide-react";
@@ -31,6 +31,7 @@ import {
   type StorageLocation,
 } from "@/constants";
 import { track } from "@/lib/client/session";
+import { useHydrated } from "@/lib/client/use-hydrated";
 
 interface InventoryItem {
   id: string;
@@ -124,9 +125,20 @@ function groupByCategory(items: InventoryItem[]): Record<string, InventoryItem[]
 
 export default function IngredientsPage() {
   const router = useRouter();
-  const [items, setItems] = useState<InventoryItem[]>(loadInitialItems);
+  const hydrated = useHydrated();
+  // SSR-consistent empty list during hydration; real items after mount.
+  const [items, setItems] = useState<InventoryItem[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Load storage-backed items once, after hydration completes.
+  // One-time storage load after hydration — the standard pattern for
+  // localStorage-backed state (server renders the default first).
+   
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time post-hydration storage load
+    if (hydrated) setItems(loadInitialItems());
+  }, [hydrated]);
 
   const persist = (next: InventoryItem[]) => {
     setItems(next);
@@ -172,10 +184,10 @@ export default function IngredientsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
             Confirm Ingredients
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -197,6 +209,7 @@ export default function IngredientsPage() {
             <Button
               render={<Link href="/kitchen/scanner" />}
               variant="outline"
+              nativeButton={false}
             >
               Go to scanner
             </Button>
@@ -212,7 +225,7 @@ export default function IngredientsPage() {
               </h2>
               <ul className="flex flex-col divide-y rounded-xl border bg-card">
                 {catItems.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                  <li key={item.id} className="flex items-center gap-3 px-3 py-2">
                     <Check className="size-4 shrink-0 text-primary" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium capitalize">{item.name}</p>
