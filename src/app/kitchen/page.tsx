@@ -20,7 +20,7 @@ export default function KitchenPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" render={<Link href="/kitchen/add" />}>
+          <Button variant="outline" render={<Link href="/kitchen/ingredients" />}>
             <Plus className="size-4" data-icon="inline-start" />
             Add
           </Button>
@@ -47,7 +47,7 @@ export default function KitchenPage() {
           <Button
             variant="outline"
             className="flex-1"
-            render={<Link href="/kitchen/add" />}
+            render={<Link href="/kitchen/ingredients" />}
           >
             <Plus className="size-4" data-icon="inline-start" />
             Add ingredient
